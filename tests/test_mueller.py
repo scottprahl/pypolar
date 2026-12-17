@@ -728,6 +728,96 @@ class TestKligerTables(unittest.TestCase):
         np.testing.assert_allclose(Pm @ right, right, atol=1e-12)
 
 
+class TestClarkeGrainger(unittest.TestCase):
+    """Clarke and Grainger, Polarized Light and Optical Measurement (1971).
+
+    They use exp(j(wt - kz)), n - j kappa, right-handed when 0 < dy - dx < pi (S > 0), and
+    Fresnel's original r_par = -tan(i - t)/tan(i + t), which is minus pypolar's r_par.
+    Their reflection Mueller matrix puts the perpendicular component along x.
+    """
+
+    def test_jones_retarder_and_rotation_table_1_1(self):
+        """Retarder diag(1, exp(-j D)) and rotation [[c, s], [-s, c]]."""
+        for d in (np.pi / 2, 1.1):
+            np.testing.assert_allclose(np.exp(1j * d / 2) * np.diag([1, np.exp(-1j * d)]), jones.op_retarder(0, d))
+        g = 0.4
+        np.testing.assert_allclose(jones.op_rotation(g), [[np.cos(g), np.sin(g)], [-np.sin(g), np.cos(g)]])
+
+    def test_stokes_S_and_handedness(self):
+        """S = 2 Ex Ey sin(dy - dx) is positive for right-handed light."""
+        for dx, dy in ((0, np.pi / 2), (0.3, 1.2), (1.0, -0.5)):
+            v = np.array([0.6 * np.exp(1j * dx), 0.8 * np.exp(1j * dy)])
+            self.assertAlmostEqual(jones.jones_to_stokes(v)[3], 2 * 0.6 * 0.8 * np.sin(dy - dx))
+
+    def test_mueller_retarder_table_1_3(self):
+        """Retarder with y slow: C* = C cos D + S sin D, S* = -C sin D + S cos D."""
+        d = 0.7
+        want = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, np.cos(d), np.sin(d)], [0, 0, -np.sin(d), np.cos(d)]]
+        np.testing.assert_allclose(mueller.op_retarder(0, d), want, atol=1e-12)
+
+    def test_fresnel_2_5_and_2_10(self):
+        """r_par = -tan(i - t)/tan(i + t) is minus pypolar's; r_perp = -sin(i - t)/sin(i + t) is the same."""
+        for d in (20, 50, 70):
+            i = np.radians(d)
+            t = np.arcsin(np.sin(i) / 1.5)
+            self.assertAlmostEqual(-np.tan(i - t) / np.tan(i + t), -fresnel.r_par_amplitude(1.5, i))
+            self.assertAlmostEqual(-np.sin(i - t) / np.sin(i + t), fresnel.r_per_amplitude(1.5, i))
+
+    def test_reflection_matrix_p53(self):
+        """Their reflection matrix is the Mueller matrix of diag(r_perp, r_par) with x perpendicular."""
+        i = np.radians(30)
+        rs, rp = fresnel.r_per_amplitude(1.5, i).real, -fresnel.r_par_amplitude(1.5, i).real
+        want = 0.5 * np.array(
+            [
+                [rs**2 + rp**2, rs**2 - rp**2, 0, 0],
+                [rs**2 - rp**2, rs**2 + rp**2, 0, 0],
+                [0, 0, -2 * rs * rp, 0],
+                [0, 0, 0, -2 * rs * rp],
+            ]
+        )
+        M = jones.jones_op_to_mueller_op(np.diag([rs, -rp]))
+        np.testing.assert_allclose(M, want, atol=1e-12)
+
+    def test_tir_2_21_to_2_32(self):
+        """TIR for n = 2/3: eqns 2.21, 2.22, 2.29, 2.30 and the minimum 4 arctan(n) at 51 deg 40'."""
+        n = 2 / 3
+        for d in (45, 50, 60, 80):
+            x = np.radians(d)
+            a, b = n * n * np.cos(x), np.sqrt(np.sin(x) ** 2 - n * n)
+            rp = (-a - 1j * b) / (a - 1j * b)
+            rs = (np.cos(x) + 1j * b) / (np.cos(x) - 1j * b)
+            self.assertAlmostEqual(rp, -fresnel.r_par_amplitude(n, x))
+            self.assertAlmostEqual(rs, fresnel.r_per_amplitude(n, x))
+            self.assertAlmostEqual(np.angle(rp), 2 * np.arctan(b / a) - np.pi)
+            self.assertAlmostEqual(np.angle(rs), 2 * np.arctan(b / np.cos(x)))
+        x = np.arccos(np.sqrt((1 - n * n) / (1 + n * n)))
+        self.assertAlmostEqual(np.degrees(x), 51 + 40 / 60, delta=0.01)
+        diff = np.angle(fresnel.r_per_amplitude(n, x) / -fresnel.r_par_amplitude(n, x))
+        self.assertAlmostEqual(diff, 4 * np.arctan(n))
+
+    def test_tir_mueller_p64_erratum(self):
+        """The printed -exp(j(d_perp + d_par)) entries should be the real -cos and -sin of d_perp - d_par."""
+        n, x = 2 / 3, np.radians(60)
+        rs, rp = fresnel.r_per_amplitude(n, x), -fresnel.r_par_amplitude(n, x)
+        dd = np.angle(rs) - np.angle(rp)
+        M = jones.jones_op_to_mueller_op(np.diag([rs, -rp]))
+        want = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, -np.cos(dd), -np.sin(dd)], [0, 0, np.sin(dd), -np.cos(dd)]]
+        np.testing.assert_allclose(M, want, atol=1e-12)
+
+    def test_steel_principal_angle_and_azimuth(self):
+        """Steel (2.485 - 3.433j): principal angle 77 deg 9'; kappa/n is near tan(2 gamma), not tan(gamma)."""
+        m = 2.485 - 3.433j
+        angles = np.radians(np.linspace(70, 85, 15001))
+        delta = np.angle(fresnel.r_par_amplitude(m, angles) / fresnel.r_per_amplitude(m, angles))
+        xp = angles[np.argmin(abs(delta - np.pi / 2))]
+        self.assertAlmostEqual(np.degrees(xp), 77 + 9 / 60, delta=0.02)
+        g = np.arctan(np.sqrt(fresnel.R_par(m, xp) / fresnel.R_per(m, xp)))
+        self.assertAlmostEqual(np.tan(2 * g), 3.433 / 2.485, delta=0.1)
+        self.assertLess(np.tan(g), 0.6)
+        clarke = np.angle(-fresnel.r_par_amplitude(m, angles) / fresnel.r_per_amplitude(m, angles))
+        self.assertTrue(np.all(clarke < 0))
+
+
 class TestListInputs(unittest.TestCase):
     """Conversion functions accept plain Python lists."""
 

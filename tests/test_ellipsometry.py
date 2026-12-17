@@ -504,5 +504,109 @@ class TestBornWolfConventions(unittest.TestCase):
             self.assertAlmostEqual(fresnel.R_par(n - 1j * nk, 0), R, delta=0.01)
 
 
+def _humlicek_r(N, ph):
+    """Humlicek eqns 1.221 and 1.229 (Fresnel convention, ambient N1 = 1, N = n + ik)."""
+    c1 = np.cos(ph)
+    c2 = np.sqrt(1 - (np.sin(ph) / N) ** 2 + 0j)
+    return (c2 - N * c1) / (c2 + N * c1), (c1 - N * c2) / (c1 + N * c2)
+
+
+class TestTompkinsIreneHandbook(unittest.TestCase):
+    """Tompkins and Irene, eds., Handbook of Ellipsometry (2005).
+
+    Jellison (ch. 3) and Collins (ch. 7) use exp(iwt) and n - ik, exactly as pypolar.
+    Humlicek (ch. 1) uses n + ik and the Fresnel-convention r_p (r_p = r_s at normal
+    incidence), so his Delta is 180 - Delta(pypolar). His Jones matrices and Stokes
+    vectors match pypolar's default convention.
+    """
+
+    def test_jellison_fresnel_3_15(self):
+        """r_pp and r_ss of eqn 3.15 (n - ik) are pypolar's r_par and r_per."""
+        for m, d in ((3.87 - 0.02j, 70), (1.5 - 0.5j, 55), (0.2 - 3.4j, 75)):
+            th = np.radians(d)
+            c1 = np.sqrt(1 - (np.sin(th) / m) ** 2 + 0j)
+            c0 = np.cos(th)
+            self.assertAlmostEqual((m * c0 - c1) / (m * c0 + c1), fresnel.r_par_amplitude(m, th))
+            self.assertAlmostEqual((c0 - m * c1) / (c0 + m * c1), fresnel.r_per_amplitude(m, th))
+
+    def test_jellison_mueller_jones_3_7(self):
+        """M = A (J kron J*) A^-1 is jones_op_to_mueller_op."""
+        A = np.array([[1, 0, 0, 1], [1, 0, 0, -1], [0, 1, 1, 0], [0, 1j, -1j, 0]])
+        rng = np.random.default_rng(2005)
+        for _ in range(3):
+            J = rng.normal(size=(2, 2)) + 1j * rng.normal(size=(2, 2))
+            M = (A @ np.kron(J, J.conj()) @ np.linalg.inv(A)).real
+            np.testing.assert_allclose(M, jones.jones_op_to_mueller_op(J), atol=1e-12)
+
+    def test_jellison_nsc_3_9(self):
+        """Isotropic sample Mueller matrix in N, S, C form and rho = (C + iS)/(1 + N)."""
+        rho = el.rho_from_m(3.87 - 0.02j, 70, deg=True)
+        tanpsi, D = el.tanpsi_Delta_from_rho(rho)
+        psi = np.arctan(tanpsi)
+        N, S, C = np.cos(2 * psi), np.sin(2 * psi) * np.sin(D), np.sin(2 * psi) * np.cos(D)
+        rp = fresnel.r_par_amplitude(3.87 - 0.02j, np.radians(70))
+        rs = fresnel.r_per_amplitude(3.87 - 0.02j, np.radians(70))
+        M = jones.jones_op_to_mueller_op(np.diag([rp, rs]))
+        want = [[1, -N, 0, 0], [-N, 1, 0, 0], [0, 0, C, S], [0, 0, -S, C]]
+        np.testing.assert_allclose(M / M[0, 0], want, atol=1e-12)
+        self.assertAlmostEqual(rho, (C + 1j * S) / (1 + N))
+
+    def test_collins_delta_range(self):
+        """Ch. 7: 0 < Delta < 180 for a single absorbing interface in the exp(iwt) convention."""
+        for m in (3.87 - 0.02j, 1.5 - 0.5j, 0.2 - 3.4j):
+            for d in (30, 60, 80):
+                D = el.tanpsi_Delta_from_rho(el.rho_from_m(m, d, deg=True), deg=True)[1]
+                self.assertTrue(0 < D < 180)
+
+    def test_humlicek_fresnel_1_221_1_229(self):
+        """r_s = conj(r_per), r_p = -conj(r_par), so Delta = 180 - Delta(pypolar)."""
+        for N, d in ((3, 30), (3 + 0.3j, 50), (3 + 1j, 80), (1.5 + 0.2j, 60)):
+            ph = np.radians(d)
+            m = np.conj(N)
+            rp, rs = _humlicek_r(N, ph)
+            self.assertAlmostEqual(rs, np.conj(fresnel.r_per_amplitude(m, ph)))
+            self.assertAlmostEqual(rp, -np.conj(fresnel.r_par_amplitude(m, ph)))
+            self.assertAlmostEqual(rp / rs, -np.conj(el.rho_from_m(m, ph)))
+
+    def test_humlicek_jones_1_122_and_1_147(self):
+        """[1, i]/sqrt(2) is right circular; eqn 1.147 retarder is op_retarder times exp(-i d/2)."""
+        np.testing.assert_allclose(jones.field_right_circular(), np.array([1, 1j]) / np.sqrt(2))
+        c, s = np.cos, np.sin
+        for a in (0.3, np.pi / 4, -np.pi / 4):
+            for d in (np.pi / 2, 1.1):
+                H = [
+                    [c(d / 2) + 1j * s(d / 2) * c(2 * a), 1j * s(d / 2) * s(2 * a)],
+                    [1j * s(d / 2) * s(2 * a), c(d / 2) - 1j * s(d / 2) * c(2 * a)],
+                ]
+                np.testing.assert_allclose(H, jones.op_retarder(a, d), atol=1e-12)
+        out = jones.op_quarter_wave_plate(np.pi / 4) @ jones.field_horizontal()
+        self.assertAlmostEqual(jones.jones_to_stokes(out)[3], 1)
+
+    def test_humlicek_stokes_1_160(self):
+        """Stokes vector of the Jones vector [sin(psi) exp(i Delta), cos(psi)] (eqns 1.7, 1.160)."""
+        for psi, D in ((np.pi / 4, np.pi / 2), (0.4, 1.0), (1.2, -2.0)):
+            v = np.array([np.sin(psi) * np.exp(1j * D), np.cos(psi)])
+            want = [1, -np.cos(2 * psi), np.sin(2 * psi) * np.cos(D), -np.sin(2 * psi) * np.sin(D)]
+            np.testing.assert_allclose(jones.jones_to_stokes(v), want, atol=1e-12)
+
+    def test_humlicek_null_1_18(self):
+        """C = +45, tau_c = i: nulls at psi = A1, Delta = 2 P1 + 90 and at (P1 + 90, -A1), not (+/-P1, -A1)."""
+        C = np.pi / 4
+        for N, d in ((3 + 1j, 70), (1.5 + 0.3j, 55), (0.2 + 3.4j, 75)):
+            rp, rs = _humlicek_r(N, np.radians(d))
+            psi = np.arctan(abs(rp / rs))
+            P1 = (np.angle(rp / rs) - np.pi / 2) / 2
+
+            def signal(P, A, rp=rp, rs=rs):
+                fast, slow = np.cos(P - C), 1j * np.sin(P - C)
+                Ep = rp * (fast * np.cos(C) - slow * np.sin(C))
+                Es = rs * (fast * np.sin(C) + slow * np.cos(C))
+                return abs(Ep * np.cos(A) + Es * np.sin(A)) ** 2
+
+            self.assertAlmostEqual(signal(P1, psi), 0)
+            self.assertAlmostEqual(signal(P1 + np.pi / 2, -psi), 0)
+            self.assertGreater(signal(-P1, -psi), 1e-4)
+
+
 if __name__ == "__main__":
     unittest.main()

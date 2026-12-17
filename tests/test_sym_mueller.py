@@ -7,6 +7,7 @@ from contextlib import redirect_stdout
 import numpy as np
 import sympy
 from pypolar import jones
+from pypolar import mueller
 from pypolar import sym_jones
 from pypolar import sym_mueller
 
@@ -101,7 +102,7 @@ class TestSymMuellerOperators(unittest.TestCase):
         self.assertTrue(np.allclose(R_sym.real, R_num))
 
         T_sym = np.array(sym_mueller.op_fresnel_transmission(m, theta).evalf(), dtype=complex)
-        T_num = jones.jones_op_to_mueller_op(jones.op_fresnel_transmission(m, theta))
+        T_num = mueller.op_fresnel_transmission(m, theta)
         self.assertTrue(np.allclose(T_sym.imag, 0, atol=1e-12))
         self.assertTrue(np.allclose(T_sym.real, T_num))
 
@@ -117,7 +118,7 @@ class TestSymMuellerOperators(unittest.TestCase):
         self.assertTrue(np.allclose(R_sym.real, R_num))
 
         T_sym = np.array(sym_mueller.op_fresnel_transmission(m, theta, n_i=n_i).evalf(), dtype=complex)
-        T_num = jones.jones_op_to_mueller_op(jones.op_fresnel_transmission(m, theta, n_i=n_i))
+        T_num = mueller.op_fresnel_transmission(m, theta, n_i=n_i)
         self.assertTrue(np.allclose(T_sym.imag, 0, atol=1e-12))
         self.assertTrue(np.allclose(T_sym.real, T_num))
 
@@ -241,11 +242,20 @@ class TestSymMuellerParity(unittest.TestCase):
 
     def test_stokes_to_jones_matches_numeric(self):
         """Partially polarized elliptical light converts the same way."""
-        from pypolar import mueller  # pylint: disable=import-outside-toplevel
-
         S = [1, 0.2, 0.3, 0.4]
         got = np.array(sympy.N(sym_mueller.stokes_to_jones(sympy.Matrix(S))), dtype=complex).squeeze()
         np.testing.assert_allclose(got, mueller.stokes_to_jones(np.array(S)), atol=1e-12)
+
+    def test_mueller_to_jones_alternate_convention(self):
+        """mueller_to_jones is conjugated in the alternate convention, like sym_jones operators."""
+        M = sym_mueller.op_retarder(0, sympy.pi / 2)
+        default = sym_mueller.mueller_to_jones(M)
+        sym_jones.use_alternate_convention(True)
+        try:
+            alt = sym_mueller.mueller_to_jones(M)
+        finally:
+            sym_jones.use_alternate_convention(False)
+        self.assertEqual(sympy.simplify(alt - sympy.conjugate(default)), sympy.zeros(2, 2))
 
     def test_stokes_to_jones_alternate_convention(self):
         """In the alternate convention the Jones vector is conjugated, as in mueller.stokes_to_jones."""
@@ -264,8 +274,6 @@ class TestSymMuellerParity(unittest.TestCase):
 
     def test_stokes_elliptical_takes_axis_ratio(self):
         """The third argument is b/a, as in mueller.stokes_elliptical."""
-        from pypolar import mueller  # pylint: disable=import-outside-toplevel
-
         got = np.array(sympy.N(sym_mueller.stokes_elliptical(0.7, 0.3, 0.2)), dtype=float).squeeze()
         np.testing.assert_allclose(got, mueller.stokes_elliptical(0.7, 0.3, 0.2), atol=1e-12)
 

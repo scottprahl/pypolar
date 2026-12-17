@@ -136,7 +136,9 @@ def op_mirror():
 
 def op_rotation(theta):
     """
-    Mueller matrix operator to rotate light about the optical axis.
+    Mueller matrix operator that rotates the coordinate frame by +theta about the optical axis.
+
+    Equivalently it rotates the polarization state by -theta.
 
     Args:
         theta: rotation angle  [radians]
@@ -215,9 +217,10 @@ def op_fresnel_transmission(m, theta, n_i=1):
     """
     Mueller matrix operator for Fresnel transmission.
 
-    Build the Mueller operator from the complex field-amplitude transmission
-    coefficients.  This preserves phase-delay effects while ensuring the
-    Mueller matrix entries are real-valued.
+    The matrix acts on transmitted power: M[0, 0] = (T_par + T_per) / 2 and
+    M[0, 1] = (T_par - T_per) / 2.  The p and s field amplitudes are each scaled
+    by the square root of the Poynting-flux factor (n cos(theta_t) / n_i cos(theta_i)
+    for a real index), which preserves their relative phase.
 
     Args:
         m :     complex index of refraction       [-]
@@ -231,9 +234,14 @@ def op_fresnel_transmission(m, theta, n_i=1):
     t_par = sym_fresnel.t_par_amplitude(m_rel, theta)
     t_per = sym_fresnel.t_per_amplitude(m_rel, theta)
 
-    tt_par = sympy.Abs(t_par) ** 2
-    tt_per = sympy.Abs(t_per) ** 2
-    cross = t_par * sympy.conjugate(t_per)
+    # Poynting-flux factors, the same as in sym_fresnel.T_par and T_per
+    cos_i, mcos_t, m_rel = sym_fresnel._cosines(m, theta, n_i)  # pylint: disable=protected-access
+    f_par = sympy.re(mcos_t * sympy.conjugate(m_rel) / m_rel) / cos_i
+    f_per = sympy.re(mcos_t) / cos_i
+
+    tt_par = f_par * sympy.Abs(t_par) ** 2
+    tt_per = f_per * sympy.Abs(t_per) ** 2
+    cross = sympy.sqrt(f_par * f_per) * t_par * sympy.conjugate(t_per)
 
     a = sympy.Rational(1, 2) * (tt_par + tt_per)
     b = sympy.Rational(1, 2) * (tt_par - tt_per)
@@ -583,4 +591,7 @@ def mueller_to_jones(M):
     theta[1, 1] = sympy.atan2(M[3, 2] - M[2, 3], M[2, 2] + M[3, 3])
 
     phase = theta.applyfunc(lambda x: sympy.exp(sympy.I * x))
-    return A.multiply_elementwise(phase)
+    J = A.multiply_elementwise(phase)
+    if sym_jones.alternate_sign_convention:
+        return sympy.conjugate(J)
+    return J

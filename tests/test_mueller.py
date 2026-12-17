@@ -49,8 +49,7 @@ class TestMuellerOperators(unittest.TestCase):
         self.assertTrue(np.allclose(M_ref, np.diag([R, R, -R, -R])))
 
         M_trn = mueller.op_fresnel_transmission(m, theta)
-        M_trn_expected = jones.jones_op_to_mueller_op(jones.op_fresnel_transmission(m, theta))
-        self.assertTrue(np.allclose(M_trn, M_trn_expected))
+        self.assertTrue(np.allclose(M_trn, 4 * m / (m + 1) ** 2 * np.eye(4)))  # transmitted power, R + T = 1
 
     def test_fresnel_transmission_complex_index_is_real_matrix(self):
         """Transmission Mueller matrix entries should remain real-valued."""
@@ -72,12 +71,27 @@ class TestMuellerOperators(unittest.TestCase):
                     jones.jones_op_to_mueller_op(jones.op_fresnel_reflection(m, theta, n_i=n_i)),
                 )
             )
-            self.assertTrue(
-                np.allclose(
-                    mueller.op_fresnel_transmission(m, theta, n_i=n_i),
-                    jones.jones_op_to_mueller_op(jones.op_fresnel_transmission(m, theta, n_i=n_i)),
-                )
+
+    def test_fresnel_transmission_is_scaled_jones_conversion(self):
+        """For a real index M_T is the Jones conversion times m cos(theta_t) / (n_i cos(theta_i))."""
+        for m, theta, n_i in ((1.5, np.radians(30), 1.0), (1.5, np.radians(60), 1.0), (1.33, np.radians(45), 1.5)):
+            f = m * np.cos(np.arcsin(n_i * np.sin(theta) / m)) / (n_i * np.cos(theta))
+            np.testing.assert_allclose(
+                mueller.op_fresnel_transmission(m, theta, n_i=n_i),
+                f * jones.jones_op_to_mueller_op(jones.op_fresnel_transmission(m, theta, n_i=n_i)),
             )
+
+    def test_fresnel_transmission_is_power(self):
+        """M_T acts on power: R + T = 1 for every input polarization, and T = 0 beyond the critical angle."""
+        cases = [(1.5, 0.3, 1), (1.5 - 0.2j, 1.0, 1), (1.33, np.radians(45), 1.5), (1, np.radians(60), 1.5)]
+        for m, theta, n_i in cases:
+            T = mueller.op_fresnel_transmission(m, theta, n_i=n_i)
+            R = mueller.op_fresnel_reflection(m, theta, n_i=n_i)
+            self.assertAlmostEqual(T[0, 0], fresnel.T_unpolarized(m, theta, n_i))
+            self.assertAlmostEqual(T[0, 1], (fresnel.T_par(m, theta, n_i) - fresnel.T_per(m, theta, n_i)) / 2)
+            for S in (mueller.stokes_horizontal(), mueller.stokes_vertical(), mueller.stokes_right_circular()):
+                self.assertAlmostEqual((R @ S)[0] + (T @ S)[0], 1)
+        np.testing.assert_allclose(mueller.op_fresnel_transmission(1, np.radians(60), n_i=1.5), 0, atol=1e-15)
 
 
 class TestMuellerStokesConstructors(unittest.TestCase):
@@ -288,6 +302,441 @@ class TestStokesEllipsometry(unittest.TestCase):
             np.testing.assert_allclose(mueller.stokes_ellipsometry(tanpsi, Delta), S / S[0], atol=1e-12)
         got = mueller.stokes_ellipsometry(np.array([0.5, 2.0]), np.array([0.3, -1.2]))
         np.testing.assert_allclose(got[1], mueller.stokes_ellipsometry(2.0, -1.2), atol=1e-12)
+
+
+class TestGoldsteinAppendices(unittest.TestCase):
+    """Goldstein, Polarized Light (2003), Appendices A and B.
+
+    His Stokes vectors, Mueller matrices and Jones retarder (B.9, B.10) agree with the default
+    convention; his circular Jones vectors (A.5, A.6) are those of the alternate convention.
+    """
+
+    def tearDown(self):
+        """Restore the default convention."""
+        jones.use_alternate_convention(False)
+
+    def test_stokes_vectors(self):
+        """A.1-A.6 Stokes vectors."""
+        cases = [
+            (mueller.stokes_horizontal(), [1, 1, 0, 0]),
+            (mueller.stokes_vertical(), [1, -1, 0, 0]),
+            (mueller.stokes_linear(np.pi / 4), [1, 0, 1, 0]),
+            (mueller.stokes_linear(-np.pi / 4), [1, 0, -1, 0]),
+            (mueller.stokes_right_circular(), [1, 0, 0, 1]),
+            (mueller.stokes_left_circular(), [1, 0, 0, -1]),
+        ]
+        for got, want in cases:
+            np.testing.assert_allclose(got, want, atol=1e-15)
+
+    def test_circular_jones_vectors_alternate(self):
+        """A.5 right circular is [1, -i]/sqrt(2) and A.6 left is [1, i]/sqrt(2) in the alternate convention."""
+        jones.use_alternate_convention(True)
+        np.testing.assert_allclose(jones.field_right_circular(), np.array([1, -1j]) / np.sqrt(2))
+        np.testing.assert_allclose(jones.field_left_circular(), np.array([1, 1j]) / np.sqrt(2))
+
+    def test_jones_retarder(self):
+        """B.9 retarder with fast axis theta (up to global phase) and B.10 quarter-wave plate at 0."""
+        th, de = 0.37, 0.81
+        c, s, e = np.cos(th), np.sin(th), np.exp(1j * de)
+        want = np.array([[e * c * c + s * s, (e - 1) * s * c], [(e - 1) * s * c, e * s * s + c * c]])
+        got = jones.op_retarder(th, de)
+        np.testing.assert_allclose(got * want[0, 0] / got[0, 0], want, atol=1e-12)
+        np.testing.assert_allclose(jones.op_quarter_wave_plate(0), np.diag(np.exp([1j * np.pi / 4, -1j * np.pi / 4])))
+
+    def test_mueller_matrices(self):
+        """B.15-B.17 and B.20-B.22 (B.14 is misprinted: its last element should be 0)."""
+        th, de = 0.37, 0.81
+        C, S, cd, sd = np.cos(2 * th), np.sin(2 * th), np.cos(de), np.sin(de)
+        B20 = [
+            [1, 0, 0, 0],
+            [0, C * C + S * S * cd, (1 - cd) * S * C, -S * sd],
+            [0, (1 - cd) * S * C, S * S + C * C * cd, C * sd],
+            [0, S * sd, -C * sd, cd],
+        ]
+        cases = [
+            (mueller.op_linear_polarizer(0), np.array([[1, 1, 0, 0], [1, 1, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]) / 2),
+            (mueller.op_linear_polarizer(np.pi / 2), np.array([[1, -1, 0, 0], [-1, 1, 0, 0], [0] * 4, [0] * 4]) / 2),
+            (mueller.op_linear_polarizer(np.pi / 4), np.array([[1, 0, 1, 0], [0] * 4, [1, 0, 1, 0], [0] * 4]) / 2),
+            (mueller.op_retarder(th, de), B20),
+            (mueller.op_quarter_wave_plate(0), [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1], [0, 0, -1, 0]]),
+            (mueller.op_half_wave_plate(np.pi / 4), np.diag([1, -1, 1, -1])),
+        ]
+        for got, want in cases:
+            np.testing.assert_allclose(got, want, atol=1e-12)
+
+
+class TestCollettFieldGuide(unittest.TestCase):
+    """Collett, Field Guide to Polarization (2005).
+
+    His Jones calculus (pp. 57-61), Stokes vectors (pp. 13-14), rotator (p. 22) and Fresnel
+    Mueller matrices (pp. 42-43) agree with pypolar.  His Mueller wave plate (p. 20) is the
+    transpose of the one his own Jones wave plate gives, so it is not tested.
+    """
+
+    def test_jones_calculus(self):
+        """RCP = [1, i]/sqrt(2); wave plate diag(e^{i phi/2}, e^{-i phi/2}); a QWP turns L-45P into RCP."""
+        np.testing.assert_allclose(jones.field_right_circular(), np.array([1, 1j]) / np.sqrt(2))
+        np.testing.assert_allclose(jones.op_retarder(0, 0.81), np.diag(np.exp([0.405j, -0.405j])))
+        out = jones.op_quarter_wave_plate(0) @ np.array([1, -1])
+        np.testing.assert_allclose(out / out[0], [1, 1j])
+        th = 0.37
+        np.testing.assert_allclose(jones.op_rotation(th), [[np.cos(th), np.sin(th)], [-np.sin(th), np.cos(th)]])
+
+    def test_stokes_from_fields(self):
+        """S3 = i(Ex Ey* - Ey Ex*), positive for right circular light."""
+        Ex, Ey = 0.6 * np.exp(0.3j), 0.8 * np.exp(1.1j)
+        S3 = np.real(1j * (Ex * np.conj(Ey) - Ey * np.conj(Ex)))
+        self.assertAlmostEqual(jones.jones_to_stokes(np.array([Ex, Ey]))[3], S3)
+
+    def test_fresnel_mueller_matrices(self):
+        """M_R and M_T at an air-glass interface.  Collett puts s along x, so swap x and y to compare."""
+        n, i = 1.5, 0.7
+        r = np.arcsin(np.sin(i) / n)
+        am, ap = i - r, i + r
+        cm, cp = np.cos(am) ** 2, np.cos(ap) ** 2
+        fR = 0.5 * (np.tan(am) / np.sin(ap)) ** 2
+        fT = 0.5 * np.sin(2 * i) * np.sin(2 * r) / (np.sin(ap) * np.cos(am)) ** 2
+        k = -2 * np.cos(am) * np.cos(ap)
+        MR = fR * np.array([[cm + cp, cm - cp, 0, 0], [cm - cp, cm + cp, 0, 0], [0, 0, k, 0], [0, 0, 0, k]])
+        q = 2 * np.cos(am)
+        MT = fT * np.array([[cm + 1, cm - 1, 0, 0], [cm - 1, cm + 1, 0, 0], [0, 0, q, 0], [0, 0, 0, q]])
+        swap = np.diag([1, -1, 1, -1])
+        np.testing.assert_allclose(swap @ mueller.op_fresnel_reflection(n, i) @ swap, MR, atol=1e-12)
+        np.testing.assert_allclose(swap @ mueller.op_fresnel_transmission(n, i) @ swap, MT, atol=1e-12)
+
+
+class TestShurcliffTables(unittest.TestCase):
+    """Shurcliff, Polarized Light (1962): Table 2.1 and Appendix 2.
+
+    His wave is exp(i(wt - kz)) and right-handed means phi_y - phi_x > 0, as in pypolar.
+    """
+
+    def test_table_2_1(self):
+        """Jones vectors and their Stokes vectors."""
+        rows = [
+            ([-1j, 1], [1, 0, 0, 1]),  # right circular
+            ([1j, 1], [1, 0, 0, -1]),  # left circular
+            ([-1j, 0.5], [1, 0.6, 0, 0.8]),  # right elliptical, azimuth 0, b/a = 1/2
+            ([-0.5j, 1], [1, -0.6, 0, 0.8]),  # right elliptical, azimuth 90
+        ]
+        for j, want in rows:
+            j = np.array(j) / np.linalg.norm(j)
+            np.testing.assert_allclose(jones.jones_to_stokes(j), want, atol=1e-12)
+        J = jones.field_elliptical(0, np.arctan(0.5))  # same state as his [-i, 1/2]
+        self.assertAlmostEqual(J[1] / J[0], 0.5j)
+
+    def test_quarter_wave_plates(self):
+        """Mueller and Jones matrices for a quarter-wave plate with fast axis at rho (Appendix 2, p. 168-169)."""
+        P, Q, r2 = np.exp(1j * np.pi / 4), np.exp(-1j * np.pi / 4), np.sqrt(2)
+        rho = 0.37
+        C1, S1, C2, S2 = np.cos(rho), np.sin(rho), np.cos(2 * rho), np.sin(2 * rho)
+        want_M = [[1, 0, 0, 0], [0, C2 * C2, C2 * S2, -S2], [0, C2 * S2, S2 * S2, C2], [0, S2, -C2, 0]]
+        want_J = [[C1 * C1 * P + S1 * S1 * Q, r2 * 1j * C1 * S1], [r2 * 1j * C1 * S1, C1 * C1 * Q + S1 * S1 * P]]
+        np.testing.assert_allclose(mueller.op_quarter_wave_plate(rho), want_M, atol=1e-12)
+        np.testing.assert_allclose(jones.op_quarter_wave_plate(rho), want_J, atol=1e-12)
+
+    def test_linear_retarder_any_delta(self):
+        """General linear retarder in terms of D = M sin(delta/2), E = C sin(delta/2), G = cos(delta/2)."""
+        rho, de = 0.37, 0.81
+        D, E, G = np.cos(2 * rho) * np.sin(de / 2), np.sin(2 * rho) * np.sin(de / 2), np.cos(de / 2)
+        want = [
+            [1, 0, 0, 0],
+            [0, D * D - E * E + G * G, 2 * D * E, -2 * E * G],
+            [0, 2 * D * E, -D * D + E * E + G * G, 2 * D * G],
+            [0, 2 * E * G, -2 * D * G, 2 * G * G - 1],
+        ]
+        np.testing.assert_allclose(mueller.op_retarder(rho, de), want, atol=1e-12)
+        c, s, ep, em = np.cos(rho), np.sin(rho), np.exp(0.5j * de), np.exp(-0.5j * de)
+        off = 2j * c * s * np.sin(de / 2)
+        want_J = [[c * c * ep + s * s * em, off], [off, c * c * em + s * s * ep]]
+        np.testing.assert_allclose(jones.op_retarder(rho, de), want_J, atol=1e-12)
+
+    def test_circular_retarders_are_rotations(self):
+        """A right (left) circular retarder of retardance delta is op_rotation(+delta/2) (op_rotation(-delta/2))."""
+        de = 0.81
+        c, s = np.cos(de / 2), np.sin(de / 2)
+        np.testing.assert_allclose(jones.op_rotation(de / 2), [[c, s], [-s, c]])
+        np.testing.assert_allclose(
+            mueller.op_rotation(de / 2),
+            [[1, 0, 0, 0], [0, np.cos(de), np.sin(de), 0], [0, -np.sin(de), np.cos(de), 0], [0, 0, 0, 1]],
+            atol=1e-12,
+        )
+
+    def test_inhomogeneous_circular_polarizer(self):
+        """A horizontal polarizer followed by a QWP at 45 degrees makes right circular light."""
+        Mm = mueller.op_quarter_wave_plate(np.pi / 4) @ mueller.op_linear_polarizer(0)
+        np.testing.assert_allclose(Mm, np.array([[1, 1, 0, 0], [0] * 4, [0] * 4, [1, 1, 0, 0]]) / 2, atol=1e-12)
+
+
+class TestHechtTables(unittest.TestCase):
+    """Hecht, Optics (4th ed., 2002), chapters 4 and 8.
+
+    Hecht writes cos(kz - wt + eps), so pypolar's phase is -eps and his complex Jones vectors and
+    matrices are pypolar's alternate convention.  His Stokes vectors and Mueller matrices match the default.
+    """
+
+    def test_table_8_5_stokes(self):
+        """Stokes vectors for H, V, +45, -45, R and L."""
+        rows = [
+            (jones.field_horizontal(), [1, 1, 0, 0]),
+            (jones.field_vertical(), [1, -1, 0, 0]),
+            (jones.field_linear(np.pi / 4), [1, 0, 1, 0]),
+            (jones.field_linear(-np.pi / 4), [1, 0, -1, 0]),
+            (jones.field_right_circular(), [1, 0, 0, 1]),
+            (jones.field_left_circular(), [1, 0, 0, -1]),
+        ]
+        for J, S in rows:
+            np.testing.assert_allclose(jones.jones_to_stokes(J), S, atol=1e-12)
+
+    def test_right_circular_eps(self):
+        """Right circular light has eps = -pi/2 (eqns 8.6-8.8), so S3 = -2 E0x E0y sin(eps), not eqn 8.46d."""
+        for eps in (-np.pi / 2, np.pi / 2, 0.7):
+            J = np.array([1, np.exp(-1j * eps)]) / np.sqrt(2)
+            self.assertAlmostEqual(jones.jones_to_stokes(J)[3], -np.sin(eps))
+        np.testing.assert_allclose(np.array([1, np.exp(1j * np.pi / 2)]) / np.sqrt(2), jones.field_right_circular())
+
+    def test_table_8_6_jones_alternate(self):
+        """Circular states and quarter-wave plates in the alternate convention, and the example on p. 377."""
+        r2 = np.sqrt(2)
+        jones.use_alternate_convention(True)
+        try:
+            np.testing.assert_allclose(jones.field_right_circular(), [1 / r2, -1j / r2])
+            np.testing.assert_allclose(jones.field_left_circular(), [1 / r2, 1j / r2])
+            Q = jones.op_quarter_wave_plate(np.pi / 2)
+            np.testing.assert_allclose(Q, np.exp(1j * np.pi / 4) * np.diag([1, -1j]), atol=1e-12)
+            E = Q @ np.array([1, 1])
+            np.testing.assert_allclose(E / E[0], [1, -1j], atol=1e-12)
+            E = Q @ Q @ np.array([1, 1])
+            np.testing.assert_allclose(E / E[0], [1, -1], atol=1e-12)
+        finally:
+            jones.use_alternate_convention(False)
+
+    def test_table_8_6_mueller(self):
+        """Mueller matrices for polarizers, quarter-wave plates and the example on p. 378."""
+        np.testing.assert_allclose(
+            mueller.op_quarter_wave_plate(np.pi / 2),
+            [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, -1], [0, 0, 1, 0]],
+            atol=1e-12,
+        )
+        np.testing.assert_allclose(
+            mueller.op_quarter_wave_plate(0), [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1], [0, 0, -1, 0]], atol=1e-12
+        )
+        np.testing.assert_allclose(
+            mueller.op_linear_polarizer(np.pi / 4),
+            np.array([[1, 0, 1, 0], [0] * 4, [1, 0, 1, 0], [0] * 4]) / 2,
+            atol=1e-12,
+        )
+        np.testing.assert_allclose(mueller.op_quarter_wave_plate(np.pi / 2) @ [4, 2, 0, 3], [4, 2, -3, 0], atol=1e-12)
+        right = np.array([[1, -1j], [1j, 1]]) / 2  # conjugate of Hecht's homogeneous right circular polarizer
+        want = np.array([[1, 0, 0, 1], [0] * 4, [0] * 4, [1, 0, 0, 1]]) / 2
+        np.testing.assert_allclose(jones.jones_op_to_mueller_op(right), want, atol=1e-12)
+
+    def test_fresnel_chapter_4(self):
+        """Eqns 4.34-4.47 and the internal-reflection phase shifts of fig. 4.44."""
+        self.assertAlmostEqual(fresnel.r_par_amplitude(1.5, 0), 0.2)
+        self.assertAlmostEqual(fresnel.r_per_amplitude(1.5, 0), -0.2)
+        m = 1 / 1.5
+        self.assertAlmostEqual(np.angle(fresnel.r_par_amplitude(m, np.radians(30))), np.pi)
+        self.assertAlmostEqual(np.angle(fresnel.r_par_amplitude(m, np.radians(40))), 0)
+        th = np.radians(np.linspace(42, 89, 471))
+        d_par = np.angle(fresnel.r_par_amplitude(m, th))
+        d_per = np.angle(fresnel.r_per_amplitude(m, th))
+        self.assertTrue(np.all(d_par > d_per) and np.all(d_per > 0))
+        self.assertAlmostEqual(np.degrees(np.max(d_par - d_per)), 45.2, delta=0.1)
+
+
+class TestFowlesTables(unittest.TestCase):
+    """Fowles, Introduction to Modern Optics (2nd ed., 1975), chapter 2.
+
+    Fowles uses exp(i(kz - wt)), so his Jones calculus is pypolar's alternate convention.  His r_p
+    (eqn 2.55) is -r_par, but his reflection matrix diag(-r_p, r_s) (eqn 2.73) is op_fresnel_reflection.
+    """
+
+    @staticmethod
+    def _fowles_r(n, th):
+        """Eqns 2.58 and 2.59, with eqns 2.62 and 2.63 (the +i root) beyond the critical angle."""
+        c = np.cos(th)
+        q = np.sqrt(n * n - np.sin(th) ** 2 + 0j)
+        return (c - q) / (c + q), (-n * n * c + q) / (n * n * c + q)
+
+    def test_table_2_1(self):
+        """Circular states, polarizers, half-wave and axis-aligned quarter-wave plates."""
+        r2 = np.sqrt(2)
+        jones.use_alternate_convention(True)
+        try:
+            np.testing.assert_allclose(jones.field_right_circular(), [1 / r2, -1j / r2])
+            np.testing.assert_allclose(jones.field_left_circular(), [1 / r2, 1j / r2])
+            for theta, want in ((np.pi / 2, np.diag([1, -1j])), (0, np.diag([1, 1j]))):
+                Q = jones.op_quarter_wave_plate(theta)
+                np.testing.assert_allclose(Q / Q[0, 0], want, atol=1e-12)
+            for theta in (0, np.pi / 2):
+                H = jones.op_half_wave_plate(theta)
+                np.testing.assert_allclose(H / H[0, 0], np.diag([1, -1]), atol=1e-12)
+            np.testing.assert_allclose(jones.op_linear_polarizer(np.pi / 4), np.array([[1, 1], [1, 1]]) / 2, atol=1e-12)
+            E = jones.op_quarter_wave_plate(0) @ np.array([1, 1])
+            np.testing.assert_allclose(E / E[0], [1, 1j], atol=1e-12)  # p. 36: left circular
+        finally:
+            jones.use_alternate_convention(False)
+
+    def test_table_2_1_qwp_45_signs_swapped(self):
+        """His +45 entry [[1, i], [i, 1]] / sqrt(2) is really the plate with its fast axis at -45."""
+        jones.use_alternate_convention(True)
+        try:
+            for theta, sign in ((np.pi / 4, -1), (-np.pi / 4, 1)):
+                Q = jones.op_quarter_wave_plate(theta)
+                np.testing.assert_allclose(Q / Q[0, 0], [[1, sign * 1j], [sign * 1j, 1]], atol=1e-12)
+            fast_h = np.diag([1, 1j])  # his own fast-horizontal entry, rotated to +45
+            Q = jones.op_rotation(-np.pi / 4) @ fast_h @ jones.op_rotation(np.pi / 4)
+            np.testing.assert_allclose(Q / Q[0, 0], [[1, -1j], [-1j, 1]], atol=1e-12)
+        finally:
+            jones.use_alternate_convention(False)
+
+    def test_fresnel_section_2_7(self):
+        """r_s (2.58) is r_per, r_p (2.59) is -r_par, and both are (1 - n)/(1 + n) at normal incidence."""
+        for n, deg in ((1.5, 0), (1.5, 30), (1.5, 70), (1 / 1.5, 20)):
+            th = np.radians(deg)
+            rs, rp = self._fowles_r(n, th)
+            self.assertAlmostEqual(rs, fresnel.r_per_amplitude(n, th))
+            self.assertAlmostEqual(-rp, fresnel.r_par_amplitude(n, th))
+        self.assertAlmostEqual(self._fowles_r(1.5, 0)[1], -0.2)
+
+    def test_total_internal_reflection_2_10_and_2_11(self):
+        """Eqns 2.62-2.73: alternate-convention op_fresnel_reflection and the relative phase of eqn 2.72."""
+        n = 1 / 1.5
+        jones.use_alternate_convention(True)
+        try:
+            for deg in (45, 54, 60):
+                th = np.radians(deg)
+                rs, rp = self._fowles_r(n, th)
+                np.testing.assert_allclose(jones.op_fresnel_reflection(n, th), np.diag([-rp, rs]), atol=1e-12)
+                c, q = np.cos(th), np.sqrt(np.sin(th) ** 2 - n * n)
+                D = 2 * np.arctan(c * q / np.sin(th) ** 2)
+                self.assertAlmostEqual(np.exp(1j * D), fresnel.r_par_amplitude(n, th) / fresnel.r_per_amplitude(n, th))
+            E = jones.op_fresnel_reflection(1.5, 0) @ jones.field_right_circular()
+            np.testing.assert_allclose(E / E[0], [1, 1j], atol=1e-12)  # p. 53: right becomes left
+        finally:
+            jones.use_alternate_convention(False)
+
+
+class TestKligerTables(unittest.TestCase):
+    """Kliger, Lewis and Randall, Polarized Light in Optics and Spectroscopy (1990), chapter 4 and appendices.
+
+    Kliger uses exp(i(wt + phi)), right circular phi_y = phi_x + pi/2 and V = I_rcp - I_lcp, as pypolar does.
+    """
+
+    @staticmethod
+    def _elliptical_retarder(rho, omega, delta):
+        """Jones matrix with fast eigenvector of azimuth rho and ellipticity tan(omega) (p. 283, general form)."""
+        m = jones.op_rotation(-rho) @ np.array([np.cos(omega), 1j * np.sin(omega)])
+        n = np.array([-np.conj(m[1]), np.conj(m[0])])
+        return np.exp(0.5j * delta) * np.outer(m, m.conj()) + np.exp(-0.5j * delta) * np.outer(n, n.conj())
+
+    def test_appendix_a(self):
+        """Stokes vector, azimuth and ellipticity tan(omega) for the tabulated Jones vectors."""
+        r2, r3, r6 = np.sqrt(2), np.sqrt(3), np.sqrt(6)
+        rows = [
+            ([r3, 1], [1, 0.5, r3 / 2, 0], 30, 0),
+            ([1, -r3], [1, -0.5, -r3 / 2, 0], -60, 0),
+            ([1, 1j], [1, 0, 0, 1], None, 1),
+            ([2, -1j], [1, 0.6, 0, -0.8], 0, -0.5),
+            ([1, 2j], [1, -0.6, 0, 0.8], 90, 0.5),
+            ([2 / r2, 1 + 1j], [1, 0, r2 / 2, r2 / 2], 45, 0.414),
+            ([r6, 1 + 1j], [1, 0.5, r6 / 4, r6 / 4], 25.38, 0.342),
+            ([2 / r6, -1 - 1j], [1, -0.5, -r6 / 4, -r6 / 4], -64.62, -0.342),
+        ]
+        for j, S, alpha, tan_omega in rows:
+            J = np.array(j, dtype=complex) / np.linalg.norm(j)
+            np.testing.assert_allclose(jones.jones_to_stokes(J), S, atol=1e-12)
+            self.assertAlmostEqual(np.tan(jones.ellipticity_angle(J)), tan_omega, delta=1e-3)
+            if alpha is not None:
+                az = (np.degrees(jones.ellipse_azimuth(J)) + 90) % 180 - 90
+                self.assertAlmostEqual(abs(az), abs(alpha), delta=0.01)
+
+    def test_jones_chapter_4(self):
+        """Linear retarder (4.39, 4.40), rotation S (4.27), circular polarizer (4.52) and retarder (4.53)."""
+        de = 0.9
+        np.testing.assert_allclose(jones.op_retarder(0, de), np.diag([np.exp(0.5j * de), np.exp(-0.5j * de)]))
+        for rho in (0.3, -0.7):
+            np.testing.assert_allclose(jones.op_retarder(rho, de), self._elliptical_retarder(rho, 0, de), atol=1e-12)
+        np.testing.assert_allclose(jones.op_rotation(0.3), [[np.cos(0.3), np.sin(0.3)], [-np.sin(0.3), np.cos(0.3)]])
+        P = np.array([[1, -1j], [1j, 1]]) / 2
+        np.testing.assert_allclose(P @ jones.field_right_circular(), jones.field_right_circular())
+        np.testing.assert_allclose(P @ jones.field_left_circular(), [0, 0], atol=1e-12)
+        np.testing.assert_allclose(self._elliptical_retarder(0, np.pi / 4, de), jones.op_rotation(de / 2), atol=1e-12)
+
+    def test_appendix_b_mueller(self):
+        """Quarter-wave plates, a general linear retarder and the right circular retarder."""
+        qwp = {
+            0: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1], [0, 0, -1, 0]],
+            90: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, -1], [0, 0, 1, 0]],
+            45: [[1, 0, 0, 0], [0, 0, 0, -1], [0, 0, 1, 0], [0, 1, 0, 0]],
+            -45: [[1, 0, 0, 0], [0, 0, 0, 1], [0, 0, 1, 0], [0, -1, 0, 0]],
+        }
+        for rho, want in qwp.items():
+            np.testing.assert_allclose(mueller.op_quarter_wave_plate(np.radians(rho)), want, atol=1e-12)
+        rho, de = 0.4, 1.3
+        C2, S2, C4, S4 = np.cos(2 * rho), np.sin(2 * rho), np.cos(4 * rho), np.sin(4 * rho)
+        h, c = np.sin(de / 2) ** 2, np.cos(de / 2) ** 2
+        want = [
+            [1, 0, 0, 0],
+            [0, C4 * h + c, S4 * h, -S2 * np.sin(de)],
+            [0, S4 * h, -C4 * h + c, C2 * np.sin(de)],
+            [0, S2 * np.sin(de), -C2 * np.sin(de), np.cos(de)],
+        ]
+        np.testing.assert_allclose(mueller.op_retarder(rho, de), want, atol=1e-12)
+        M = jones.jones_op_to_mueller_op(self._elliptical_retarder(0, np.pi / 4, de))
+        np.testing.assert_allclose(M, mueller.op_rotation(de / 2), atol=1e-12)
+
+    def test_elliptical_retarder_mueller_misprint(self):
+        """The general elliptical retarder (p. 289) needs the signs of its DF and EF terms reversed, as Shurcliff's."""
+
+        def kliger(rho, omega, de, sign):
+            D = np.cos(2 * omega) * np.cos(2 * rho) * np.sin(de / 2)
+            E = np.cos(2 * omega) * np.sin(2 * rho) * np.sin(de / 2)
+            F = np.sin(2 * omega) * np.sin(de / 2)
+            G = np.cos(de / 2)
+            DF, EF = sign * D * F, sign * E * F
+            return np.array(
+                [
+                    [1, 0, 0, 0],
+                    [0, D * D - E * E - F * F + G * G, 2 * (D * E + F * G), -2 * (DF + E * G)],
+                    [0, 2 * (D * E - F * G), -D * D + E * E - F * F + G * G, 2 * (D * G - EF)],
+                    [0, -2 * (DF - E * G), -2 * (D * G + EF), -D * D - E * E + F * F + G * G],
+                ]
+            )
+
+        for rho, omega, de in ((0.3, 0.2, 1.1), (1.0, -0.35, 2.3), (-0.6, 0.5, 0.4)):
+            M = np.real(jones.jones_op_to_mueller_op(self._elliptical_retarder(rho, omega, de)))
+            np.testing.assert_allclose(kliger(rho, omega, de, -1), M, atol=1e-12)
+            printed = kliger(rho, omega, de, 1)
+            self.assertFalse(np.allclose(printed @ printed.T, np.eye(4)))
+
+    def test_vertical_elliptical_handedness(self):
+        """His Jones vertical elliptical polarizer (p. 281) passes left light; his Mueller one passes right."""
+        om = 0.2
+        c, s = np.cos(om), np.sin(om)
+        P = np.array([[s * s, 1j * s * c], [-1j * s * c, c * c]])
+        left = np.array([s, -1j * c])
+        np.testing.assert_allclose(P @ left, left, atol=1e-12)
+        self.assertLess(jones.ellipticity_angle(left), 0)
+        Pm = (
+            np.array([[1, -np.cos(2 * om), 0, np.sin(2 * om)]]).T
+            @ np.array([[1, -np.cos(2 * om), 0, np.sin(2 * om)]])
+            / 2
+        )
+        right = jones.jones_to_stokes(np.array([s, 1j * c]))
+        np.testing.assert_allclose(Pm @ right, right, atol=1e-12)
+
+
+class TestListInputs(unittest.TestCase):
+    """Conversion functions accept plain Python lists."""
+
+    def test_conversions_accept_lists(self):
+        """jones_to_stokes, stokes_to_jones, jones_op_to_mueller_op and mueller_to_jones take lists."""
+        np.testing.assert_allclose(jones.jones_to_stokes([1, 1j]), [2, 0, 0, 2], atol=1e-12)
+        np.testing.assert_allclose(mueller.stokes_to_jones([1, 0, 0, 1]), np.array([1, 1j]) / np.sqrt(2))
+        np.testing.assert_allclose(jones.jones_op_to_mueller_op([[1, 0], [0, 1]]), np.eye(4))
+        np.testing.assert_allclose(mueller.mueller_to_jones(np.eye(4).tolist()), np.eye(2))
 
 
 if __name__ == "__main__":

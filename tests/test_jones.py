@@ -284,8 +284,9 @@ class TestBasic(unittest.TestCase):
 
         latitude, longitude = jones.poincare_point(J)
         self.assertAlmostEqual(longitude, 2 * jones.ellipse_azimuth(J), places=12)
-        a, b = jones.ellipse_axes(J)
-        self.assertAlmostEqual(latitude, 2 * np.arctan2(b, a), places=12)
+        self.assertAlmostEqual(latitude, np.pi / 2, places=12)  # [1, j] is right circular: north pole
+        latitude, _ = jones.poincare_point(jones.field_left_circular())
+        self.assertAlmostEqual(latitude, -np.pi / 2, places=12)  # left circular: south pole
 
     def test_canonical_ellipse_aliases(self):
         """Canonical ellipse naming aliases should match legacy Jones helper outputs."""
@@ -361,6 +362,33 @@ class TestAlternateConvention(unittest.TestCase):
         np.testing.assert_allclose(
             jones.jones_op_to_mueller_op(jones.op_retarder(theta, delta)), mueller.op_retarder(theta, delta), atol=1e-12
         )
+
+    def test_mueller_matrices_are_convention_independent(self):
+        """Every complex Jones operator, including Fresnel, gives the same Mueller matrix in both conventions."""
+        ops = (
+            ("op_retarder", (0.3, 0.7)),
+            ("op_fresnel_reflection", (1.5 - 0.2j, 1.2)),
+            ("op_fresnel_transmission", (1.5 - 0.2j, 1.2)),
+            ("op_fresnel_reflection", (1 / 1.5, 1.2)),
+        )
+        for name, args in ops:
+            M_alt = jones.jones_op_to_mueller_op(getattr(jones, name)(*args))
+            M_def = self._default(lambda n=name, a=args: jones.jones_op_to_mueller_op(getattr(jones, n)(*a)))
+            np.testing.assert_allclose(M_alt, M_def, atol=1e-12, err_msg=name)
+
+    def test_handedness_is_convention_independent(self):
+        """Right circular light has positive ellipticity in both conventions; phase follows the convention."""
+        R = jones.field_right_circular()
+        self.assertAlmostEqual(jones.ellipticity_angle(R), np.pi / 4)
+        self.assertAlmostEqual(jones.ellipticity(R), 1)
+        self.assertAlmostEqual(jones.phase(R), -np.pi / 2)
+
+    def test_mueller_to_jones_follows_convention(self):
+        """mueller_to_jones of a retarder matches the retarder up to global phase."""
+        J = mueller.mueller_to_jones(mueller.op_retarder(0, np.pi / 2))
+        want = jones.op_retarder(0, np.pi / 2)
+        ratio = J[1, 1] / J[0, 0]
+        self.assertAlmostEqual(ratio, want[1, 1] / want[0, 0])
 
     def test_retarder_does_not_modify_input(self):
         """An array of angles passed in is left unchanged."""

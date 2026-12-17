@@ -87,9 +87,7 @@ class TestConversions(unittest.TestCase):
         m = 1.5 - 0.2j
         tanpsi, Delta = el.tanpsi_Delta_from_rho(el.rho_from_m(m, THETA_I))
         self.assertAlmostEqual(el.m_from_tanpsi_and_Delta(tanpsi, Delta, THETA_I), m, places=9)
-        self.assertAlmostEqual(
-            el.m_from_tanpsi_and_Delta(tanpsi, np.degrees(Delta), 70, deg=True), m, places=9
-        )
+        self.assertAlmostEqual(el.m_from_tanpsi_and_Delta(tanpsi, np.degrees(Delta), 70, deg=True), m, places=9)
 
 
 class TestNullEllipsometry(unittest.TestCase):
@@ -250,6 +248,260 @@ class TestRotatingAnalyzer(unittest.TestCase):
             np.testing.assert_allclose(fit, ref, atol=1e-12)
             got, _ = el.rho_from_PSA(np.degrees(PHI), ref, np.degrees(P), deg=True)
             self.assertAlmostEqual(got, rho, places=12)
+
+
+class TestAzzamConventions(unittest.TestCase):
+    """Azzam & Bashara (1977) conventions: e^{jwt}, N = n - jk, chapters 1, 2 and 4."""
+
+    def test_jones_vector_eqn_1_75(self):
+        """field_elliptical is eqn 1.75 up to absolute phase; chi = Ey/Ex is eqn 1.79."""
+        th, eps = 0.4, 0.3
+        ct, st, ce, se = np.cos(th), np.sin(th), np.cos(eps), np.sin(eps)
+        want = np.array([ct * ce - 1j * st * se, st * ce + 1j * ct * se])
+        got = jones.field_elliptical(th, eps)
+        np.testing.assert_allclose(got * want[0] / got[0], want)
+        chi = (np.tan(th) + 1j * np.tan(eps)) / (1 - 1j * np.tan(th) * np.tan(eps))
+        self.assertAlmostEqual(jones.polarization_variable(got), chi)
+        self.assertAlmostEqual(jones.ellipticity_angle(got), eps)  # e = tan(eps) > 0 is right-handed (1.12-1.14)
+        self.assertAlmostEqual(jones.polarization_variable(jones.field_right_circular()), 1j)  # R at chi = j
+
+    def test_retarder_eqn_2_16(self):
+        """A retarder with fast axis x is proportional to diag(1, exp(-j delta))."""
+        R = jones.op_retarder(0, 0.9)
+        np.testing.assert_allclose(R / R[0, 0], np.diag([1, np.exp(-0.9j)]))
+
+    def test_fresnel_eqns_4_4_to_4_7(self):
+        """Fresnel coefficients for an absorbing medium N = n - jk."""
+        N, p0 = 1.5 - 0.2j, 1.1
+        c0, c1 = np.cos(p0), np.sqrt(1 - (np.sin(p0) / N) ** 2)
+        want = [
+            (N * c0 - c1) / (N * c0 + c1),
+            (c0 - N * c1) / (c0 + N * c1),
+            2 * c0 / (N * c0 + c1),
+            2 * c0 / (c0 + N * c1),
+        ]
+        funcs = (fresnel.r_par_amplitude, fresnel.r_per_amplitude, fresnel.t_par_amplitude, fresnel.t_per_amplitude)
+        got = [f(N, p0) for f in funcs]
+        np.testing.assert_allclose(got, want)
+
+    def test_silicon_fig_4_7(self):
+        """Air/silicon at 5461 A (N = 4.05 - j0.028): Delta near 180 deg, 90 deg at the principal angle 76.13 deg."""
+        _, D = el.tanpsi_Delta_from_rho(el.rho_from_m(4.05 - 0.028j, np.radians([20, 76.13])))
+        np.testing.assert_allclose(np.degrees(D), [180, 90], atol=0.5)
+
+
+class TestTompkinsConventions(unittest.TestCase):
+    """Tompkins, A User's Guide to Ellipsometry (1993): N = n - jk, eqns 16-25 and the null zones."""
+
+    def test_normal_incidence_and_brewster(self):
+        """r^p = (n-1)/(n+1), r^s = (1-n)/(1+n) at normal incidence; r^p changes sign at tan(phi) = n."""
+        n = 2.0
+        self.assertAlmostEqual(fresnel.r_par_amplitude(n, 0), (n - 1) / (n + 1))
+        self.assertAlmostEqual(fresnel.r_per_amplitude(n, 0), (1 - n) / (1 + n))
+        self.assertAlmostEqual(fresnel.brewster(n), np.arctan(n))
+        phi = np.radians(np.linspace(1, 89, 89))
+        self.assertTrue(np.all(fresnel.r_per_amplitude(n, phi).real < 0))
+
+    def test_null_zones(self):
+        """QWP at 45 degrees: zone 2 has Delta = 270 - 2P, Psi = A; zone 4 has Delta = 90 - 2P, Psi = -A."""
+        for m in (1.5 - 0.2j, 3.88 - 0.02j, 2.0 - 3.0j):
+            tanpsi, Delta = el.tanpsi_Delta_from_rho(el.rho_from_m(m, 70, deg=True), deg=True)
+            psi = np.degrees(np.arctan(tanpsi))
+            zones = el.null_angles(m, 70, deg=True)
+
+            def wrap(deg, period):
+                """Angle difference reduced to (-period/2, period/2]."""
+                return np.degrees(np.angle(np.exp(2j * np.pi * deg / period))) * period / 360
+
+            for P, A in zones[2]:
+                self.assertAlmostEqual(wrap(270 - 2 * P - Delta, 360), 0, places=6)
+                self.assertAlmostEqual(wrap(A - psi, 180), 0, places=6)
+            for P, A in zones[4]:
+                self.assertAlmostEqual(wrap(90 - 2 * P - Delta, 360), 0, places=6)
+                self.assertAlmostEqual(wrap(-A - psi, 180), 0, places=6)
+
+
+class TestArcherConventions(unittest.TestCase):
+    """Archer, Manual on Ellipsometry (1968).
+
+    His eqn 28 for r^p has the opposite overall sign, but his compensator equations (5, 7),
+    null settings (17, 18), optical-constant equations (34, 35) and figure 13 all agree with pypolar.
+    """
+
+    def test_compensator_eqns_5_and_7(self):
+        """Polarizer at P, retarder d at +45: tan D' = sin(d) tan(2P - 90) and cos 2L = -cos(d) cos 2P."""
+        for de in (np.pi / 2, 1.2, 2.0):
+            for P in np.radians([10, 33, 70, 115, 160]):
+                E = jones.op_retarder(np.pi / 4, de) @ jones.field_linear(P)
+                Dp = np.angle(E[0]) - np.angle(E[1])
+                L = np.arctan(abs(E[0]) / abs(E[1]))
+                self.assertAlmostEqual(np.tan(Dp), np.sin(de) * np.tan(2 * P - np.pi / 2))
+                self.assertAlmostEqual(np.cos(2 * L), -np.cos(de) * np.cos(2 * P))
+
+    def test_optical_constants_eqns_34_35(self):
+        """Recover n and k from psi and Delta for absorbing substrates, N = n - ik."""
+        for N, phd in ((4.05 - 0.028j, 70.0), (5.0 - 1.9j, 60.0), (1.5 - 0.2j, 55.0)):
+            ph = np.radians(phd)
+            n, k = N.real, -N.imag
+            tanpsi, D = el.tanpsi_Delta_from_rho(el.rho_from_m(N, ph))
+            psi = np.arctan(tanpsi)
+            t = np.sin(ph) * np.tan(ph)
+            den = (1 + np.sin(2 * psi) * np.cos(D)) ** 2
+            want = t * t * (np.cos(2 * psi) ** 2 - np.sin(2 * psi) ** 2 * np.sin(D) ** 2) / den + np.sin(ph) ** 2
+            self.assertAlmostEqual(n * n - k * k, want)
+            self.assertAlmostEqual(2 * n * k, t * t * np.sin(4 * psi) * np.sin(D) / den)
+
+    def test_silicon_fig_13(self):
+        """Clean silicon (4.05 - 0.028i) at 70 degrees: Delta just below 180, psi near 11.8 degrees."""
+        tanpsi, D = el.tanpsi_Delta_from_rho(el.rho_from_m(4.05 - 0.028j, 70, deg=True), deg=True)
+        self.assertTrue(175 < D < 180)
+        self.assertAlmostEqual(np.degrees(np.arctan(tanpsi)), 11.8, delta=0.1)
+
+
+class TestWoollamConventions(unittest.TestCase):
+    """Woollam, A Short Course in Ellipsometry (2001).
+
+    Woollam uses exp(-iwt), n + ik and looks into the beam, so his Jones vectors and
+    Fresnel matrices are pypolar's alternate convention.  His Delta plots follow pypolar's default sign.
+    """
+
+    @staticmethod
+    def _woollam_r(n1, phi):
+        """Eqns 2.48 and 2.49 with an ambient index of one."""
+        c0 = np.cos(phi)
+        c1 = np.sqrt(1 - (np.sin(phi) / n1) ** 2)
+        return (n1 * c0 - c1) / (n1 * c0 + c1), (c0 - n1 * c1) / (c0 + n1 * c1)
+
+    def test_alternate_convention_matches(self):
+        """Circular states (p. 14) and the sample Jones matrix (eqn 2.38) with n + ik."""
+        m, th = 3.875 - 0.023j, np.radians(70)
+        jones.use_alternate_convention(True)
+        try:
+            np.testing.assert_allclose(jones.field_right_circular(), np.array([1, -1j]) / np.sqrt(2), atol=1e-12)
+            np.testing.assert_allclose(jones.field_left_circular(), np.array([1, 1j]) / np.sqrt(2), atol=1e-12)
+            np.testing.assert_allclose(jones.op_fresnel_reflection(m, th), np.diag(self._woollam_r(np.conj(m), th)))
+        finally:
+            jones.use_alternate_convention(False)
+
+    def test_rotating_analyzer_eqn_2_24(self):
+        """The Jones chain of eqn 2.18 gives the normalized signal of eqn 2.24."""
+        m, th = 3.875 - 0.023j, np.radians(70)
+        rho = el.rho_from_m(m, th)
+        sample = jones.op_fresnel_reflection(m, th)
+        A = np.linspace(0, np.pi, 90, endpoint=False)
+        for P in np.radians([20, 45, -30]):
+            sig = np.array([abs((jones.op_rotation(a) @ sample @ jones.field_linear(P))[0]) ** 2 for a in A])
+            np.testing.assert_allclose(sig / sig.mean(), el.RAE_from_rho(A, rho, P))
+
+    def test_bulk_figures(self):
+        """Glass (figs 2.20-2.22) and crystalline silicon (figs 2.23-2.27)."""
+        self.assertAlmostEqual(fresnel.brewster(1.5, deg=True), 56.31, places=2)
+        for theta, want in ((10, 180), (50, 180), (60, 0), (80, 0)):
+            _, D = el.tanpsi_Delta_from_rho(el.rho_from_m(1.5, theta, deg=True), deg=True)
+            self.assertAlmostEqual(abs(D), want)
+        si = 3.875 - 0.023j
+        self.assertAlmostEqual(fresnel.R_par(si, 0), 0.35, delta=0.005)
+        _, D70 = el.tanpsi_Delta_from_rho(el.rho_from_m(si, 70, deg=True), deg=True)
+        _, D78 = el.tanpsi_Delta_from_rho(el.rho_from_m(si, 78, deg=True), deg=True)
+        self.assertTrue(170 < D70 < 180)
+        self.assertTrue(0 < D78 < 5)
+
+    def test_figs_2_28_and_2_29(self):
+        """Psi minimum and Delta = 90 for c-Si (3.875 - 0.023i) and a-Si (4.516 - 0.249i)."""
+        th = np.linspace(65, 85, 20001)
+        for m, psi_min, theta_b in ((3.875 - 0.023j, 0.18, 75.53), (4.516 - 0.249j, 1.65, 77.53)):
+            tanpsi, D = el.tanpsi_Delta_from_rho(el.rho_from_m(m, th, deg=True), deg=True)
+            psi = np.degrees(np.arctan(tanpsi))
+            self.assertAlmostEqual(psi.min(), psi_min, delta=0.01)
+            self.assertAlmostEqual(th[psi.argmin()], theta_b, delta=0.01)
+            self.assertAlmostEqual(th[np.argmin(abs(D - 90))], theta_b, delta=0.01)
+            self.assertTrue(np.all((D > 0) & (D < 180)))
+
+
+class TestBornWolfConventions(unittest.TestCase):
+    """Born and Wolf, Principles of Optics (7th ed., 2005).
+
+    Real fields a cos(wt - kz + delta) match pypolar's default Jones phases, but their complex
+    amplitudes use exp(-iwt) and n(1 + i kappa), the conjugates of pypolar's.  In section 14.2
+    their tan(psi) = rho_perp / rho_par and Delta = phi_par - phi_perp, so tan(psi_B) = 1 / tan(psi)
+    and Delta_B = -Delta.
+    """
+
+    def test_stokes_1_4_eqns_43_45(self):
+        """s3 = 2 a1 a2 sin(delta) and sin(delta) > 0 is right-handed."""
+        a1, a2 = 0.8, 0.6
+        for d in np.radians([30, 90, 150, -60, -120]):
+            J = np.array([a1, a2 * np.exp(1j * d)])
+            s0 = a1**2 + a2**2
+            want = [s0, a1**2 - a2**2, 2 * a1 * a2 * np.cos(d), 2 * a1 * a2 * np.sin(d)]
+            np.testing.assert_allclose(jones.jones_to_stokes(J), want, atol=1e-12)
+            chi, psi = jones.ellipticity_angle(J), jones.ellipse_azimuth(J)
+            np.testing.assert_allclose(
+                want[1:],
+                s0 * np.array([np.cos(2 * chi) * np.cos(2 * psi), np.cos(2 * chi) * np.sin(2 * psi), np.sin(2 * chi)]),
+            )
+            self.assertEqual(chi > 0, np.sin(d) > 0)
+
+    def test_coherency_10_9_eqn_63a(self):
+        """s2 = Jxy + Jyx and s3 = i(Jyx - Jxy) with Born's (conjugated) amplitudes."""
+        J = jones.field_elliptical(0.3, 0.4)
+        B = np.conj(J)
+        Jxy = B[0] * np.conj(B[1])
+        np.testing.assert_allclose([2 * Jxy.real, np.real(1j * (np.conj(Jxy) - Jxy))], jones.jones_to_stokes(J)[2:])
+
+    def test_fresnel_formulae_1_5_eqns_20_21(self):
+        """Dielectric amplitudes have the same signs as pypolar, including R_par = (n-1)/(n+1) at normal incidence."""
+        for n, th in ((1.5, 0.0), (1.5, 0.5), (1.5, 1.2), (2.4, 0.9)):
+            ci, ct = np.cos(th), np.sqrt(1 - (np.sin(th) / n) ** 2)
+            self.assertAlmostEqual((n * ci - ct) / (n * ci + ct), fresnel.r_par_amplitude(n, th))
+            self.assertAlmostEqual((ci - n * ct) / (ci + n * ct), fresnel.r_per_amplitude(n, th))
+            self.assertAlmostEqual(2 * ci / (n * ci + ct), fresnel.t_par_amplitude(n, th))
+            self.assertAlmostEqual(2 * ci / (ci + n * ct), fresnel.t_per_amplitude(n, th))
+
+    def test_metal_14_2(self):
+        """Eqns 10, 14 and 24 with n_hat = n(1 + i kappa) and pypolar m = conj(n_hat)."""
+        for n, kap, thd in ((0.2, 17.0, 70.0), (1.5, 0.3, 60.0), (2.0, 1.5, 45.0)):
+            nh = n * (1 + 1j * kap)
+            th = np.radians(thd)
+            m = np.conj(nh)
+            tt = np.arcsin(np.sin(th) / nh)
+            Rpar = np.tan(th - tt) / np.tan(th + tt)
+            Rper = -np.sin(th - tt) / np.sin(th + tt)
+            self.assertAlmostEqual(Rpar, np.conj(fresnel.r_par_amplitude(m, th)))
+            psiB = np.arctan(abs(Rper) / abs(Rpar))
+            DB = np.angle(Rpar) - np.angle(Rper)
+            tanpsi, D = el.tanpsi_Delta_from_rho(el.rho_from_m(m, th))
+            self.assertAlmostEqual(np.tan(psiB), 1 / tanpsi)
+            self.assertAlmostEqual(np.exp(1j * DB), np.exp(-1j * D))
+            den = (1 + np.sin(2 * psiB) * np.cos(DB)) ** 2
+            lhs = (
+                np.cos(2 * psiB) ** 2 - np.sin(2 * psiB) ** 2 * np.sin(DB) ** 2 + 1j * np.sin(4 * psiB) * np.sin(DB)
+            ) / den
+            self.assertAlmostEqual(lhs, (nh**2 - np.sin(th) ** 2) / (np.sin(th) * np.tan(th)) ** 2)
+
+    def test_principal_angle_eqn_26(self):
+        """At the principal angle (pypolar Delta = 90, Born Delta = -90) eqns 26a and 26b hold."""
+        n, kap = 0.20, 3.44 / 0.20  # silver, table 14.2
+        th = np.radians(np.linspace(60, 89, 290001))
+        tanpsi, D = el.tanpsi_Delta_from_rho(el.rho_from_m(n * (1 - 1j * kap), th))
+        i = np.argmin(abs(D - np.pi / 2))
+        psiB = np.pi / 2 - np.arctan(tanpsi[i])
+        s2t2 = (np.sin(th[i]) * np.tan(th[i])) ** 2
+        self.assertAlmostEqual(
+            n**2 * (1 - kap**2), np.sin(th[i]) ** 2 * (1 + np.tan(th[i]) ** 2 * np.cos(4 * psiB)), places=3
+        )
+        self.assertAlmostEqual(2 * n**2 * kap, -s2t2 * np.sin(4 * psiB), places=3)
+
+    def test_table_14_2_reflectivity(self):
+        """Normal-incidence reflectivity of metals from n and n kappa (eqn 28)."""
+        for n, nk, R in (
+            (0.20, 3.44, 0.94),
+            (1.44, 5.23, 0.83),
+            (0.47, 2.83, 0.82),
+            (0.62, 2.57, 0.73),
+            (1.51, 1.63, 0.33),
+        ):
+            self.assertAlmostEqual(fresnel.R_par(n - 1j * nk, 0), R, delta=0.01)
 
 
 if __name__ == "__main__":

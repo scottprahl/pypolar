@@ -16,6 +16,13 @@ Changelog
 * fix alternate sign convention: `jones.op_retarder()` no longer also negates the angle (or mutates array input), and `jones_to_stokes()` returns the same physical Stokes vector in both conventions.
 * fix psi in the Ex/Ey ellipse panel (showed 90° - psi), label the ellipticity angle as chi, and remove the repeated last frame of `draw_jones_animated()`.
 * fix sym_jones circular handedness: `field_right_circular()`, `jones_to_stokes()`, `jones_op_to_mueller_op()` and `sym_mueller.stokes_to_jones()` disagreed with jones.py and with sym_jones's own operators.
+* fix `jones.interpret()`: printed ellipticity angle, b/a and phase had the wrong sign, linear light at -45° was reported as +45°, and some linear states were called elliptical.
+* `jones.ellipticity_angle()`, `ellipticity()` and `poincare_point()` now report the physical handedness (> 0 for right-handed) in both conventions; `poincare_point()` put left circular light at the north pole.
+* Fresnel Jones operators and `mueller_to_jones()` (numeric and symbolic) now follow the alternate convention, so Fresnel Mueller matrices no longer change sign with it.
+* `mueller.op_fresnel_transmission()` and `sym_mueller.op_fresnel_transmission()` now return power-normalized matrices (M00 = (T_par + T_per)/2, zero beyond the critical angle), so reflected plus transmitted intensity equals the incident intensity; previously they used ``|t|^2`` without the m cos(theta_t)/cos(theta_i) factor.
+* `jones_to_stokes()`, `stokes_to_jones()`, `jones_op_to_mueller_op()` and `mueller_to_jones()` accept plain lists.
+* fix docstrings: `op_rotation()` rotates the frame by +theta (the light by -theta), wave-plate `theta` is the fast-axis angle from horizontal, `amplitude_ratio()` is Ey/Ex.
+* fix sign and labelling errors in the notebooks: circular Jones vectors and retardance in 05a, shifted Jones vectors in 02, Fresnel Mueller matrices at 45° and Brewster in 06, swapped phase plots and tan psi in 07, Delta in 10b.
 * sym_jones and sym_mueller now follow `use_alternate_convention()` in operators and conversions, like the numeric modules.
 * fix `sym_jones.ellipticity_angle()` (wrong formula), NaN orientation for circular light, and unwrapped `sym_jones.phase()`.
 * `sym_mueller.stokes_elliptical()` third argument is now the axis ratio b/a, matching `mueller.stokes_elliptical()`.

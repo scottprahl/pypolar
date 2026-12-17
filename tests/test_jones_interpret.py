@@ -164,5 +164,32 @@ class TestJonesInterpret(unittest.TestCase):
             self.assertIn(base_ellipticity_angle, summary)
 
 
+class TestInterpretNumbers(unittest.TestCase):
+    """Numbers printed by interpret() agree with the functions that compute them."""
+
+    def tearDown(self):
+        """Restore the default convention."""
+        jones.use_alternate_convention(False)
+
+    def test_printed_values_match_helpers(self):
+        """Phase, ellipticity angle and b/a carry the same sign as phase() and ellipticity_angle()."""
+        for alt in (False, True):
+            jones.use_alternate_convention(alt)
+            for az, chi in ((0.0, 0.3), (0.5, -0.3), (1.0, 0.2)):
+                J = jones.field_elliptical(az, chi)
+                text = jones.interpret(J)
+                self.assertIn("Right" if chi > 0 else "Left", text)
+                self.assertIn(f"ellipticity angle = {np.degrees(chi):.1f}°", text)
+                self.assertIn(f"ellipticity (b/a) = {np.tan(chi):.3f}", text)
+                self.assertAlmostEqual(jones.ellipticity_angle(J), chi)  # handedness is physical
+                self.assertIn(f"Phase is {np.degrees(jones.phase(J)):.1f}°", text)  # phase is in the user's convention
+
+    def test_linear_angles_keep_their_sign(self):
+        """Linear light at -45 degrees is not reported as +45, and 120 degrees is linear (at -60)."""
+        for deg, want in ((45, 45), (-45, -45), (-30, -30), (120, -60), (90, 90)):
+            text = jones.interpret(jones.field_linear(np.radians(deg)))
+            self.assertIn(f"Linear polarization at {want:f} degrees", text)
+
+
 if __name__ == "__main__":
     unittest.main()

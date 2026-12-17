@@ -167,7 +167,10 @@ def op_mirror():
 
 def op_rotation(theta):
     """
-    Jones matrix operator to rotate light around the optical axis.
+    Jones matrix operator that rotates the coordinate frame by +theta about the optical axis.
+
+    Equivalently it rotates the polarization state by -theta: op_rotation(pi/4)
+    turns horizontal light into light at -45 degrees.
 
     Args:
         theta : angle of rotation around optical axis  [radians]
@@ -185,7 +188,7 @@ def op_quarter_wave_plate(theta):
     The QWP had been rotated around a normal to its surface.
 
     Args:
-        theta : angle from fast - axis to horizontal plane  [radians]
+        theta : angle of fast axis measured CCW from horizontal  [radians]
 
     Returns:
         2x2 matrix of the quarter - wave plate operator     [-]
@@ -201,7 +204,7 @@ def op_half_wave_plate(theta):
     the surface of the plate.
 
     Args:
-        theta : angle from fast - axis to horizontal plane  [radians]
+        theta : angle of fast axis measured CCW from horizontal  [radians]
 
     Returns:
         2x2 matrix of the half - wave plate operator     [-]
@@ -221,12 +224,15 @@ def op_fresnel_reflection(m, theta, n_i=1):
     Returns:
         2x2 matrix of the Fresnel reflection operator     [-]
     """
-    return np.array(
+    R = np.array(
         [
             [pypolar.fresnel.r_par_amplitude(m, theta, n_i=n_i), 0],
             [0, pypolar.fresnel.r_per_amplitude(m, theta, n_i=n_i)],
         ]
     )
+    if alternate_sign_convention:
+        return np.conjugate(R)
+    return R
 
 
 def op_fresnel_transmission(m, theta, n_i=1):
@@ -247,7 +253,10 @@ def op_fresnel_transmission(m, theta, n_i=1):
     """
     tper = pypolar.fresnel.t_per_amplitude(m, theta, n_i=n_i)
     tpar = pypolar.fresnel.t_par_amplitude(m, theta, n_i=n_i)
-    return np.array([[tpar, 0], [0, tper]], dtype=complex)
+    T = np.array([[tpar, 0], [0, tper]], dtype=complex)
+    if alternate_sign_convention:
+        return np.conjugate(T)
+    return T
 
 
 def field_linear(theta):
@@ -306,7 +315,8 @@ def field_elliptical(azimuth, elliptic_angle, phi_x=0, E_0=1):
     """
     Jones vector for elliptically polarized light.
 
-    Uses Azzam's equation 1.75
+    Uses Azzam's equation 1.75 with the absolute phase chosen so that the x
+    component has phase phi_x.  A positive elliptic_angle gives right-handed light.
 
     Args:
         azimuth: tilt angle of ellipse from x - axis         [radians]
@@ -361,7 +371,7 @@ def interpret(J):
         interpret([0.5, 0.5]) -> "Linear polarization at 45.000000 degrees CCW from x-axis"
 
         interpret(np.array([exp(-1j * pi), exp(-1j * pi / 3)]))
-        -> "Left elliptical polarization, rotated with respect to the axes"
+        -> "Right elliptical polarization" rotated -45° (phase = +120°)
 
     Returns:
         Human-readable interpretation string. Malformed or unphysical inputs are
@@ -387,22 +397,16 @@ def interpret(J):
         message = "Unphysical Jones vector: zero intensity (polarization state is undefined)"
         return message
 
-    # Normalize interpretation to a single internal convention.  Jones vectors
-    # created by this module flip handedness when `alternate_sign_convention`
-    # changes, so conjugate here in the default mode to keep naming consistent.
-    if alternate_sign_convention:
-        JI = JJ
-    else:
-        JI = np.conjugate(JJ)
-
-    mag1, mag2 = abs(JI[0]), abs(JI[1])
+    # The ellipse helpers report the physical state (right-handed has ellipticity
+    # angle > 0 in either convention).  JI, the vector in the default convention,
+    # is used only to test for a non-rotated ellipse (phase of +/-90 degrees).
+    JI = np.conjugate(JJ) if alternate_sign_convention else JJ
 
     eps = 1e-9
     delta = phase(JI)
-    phaze = np.degrees(delta)
-    azi = np.degrees(ellipse_azimuth(JI))
-    ell = ellipticity(JI)
-    ell_angle_rad = ellipticity_angle(JI)
+    azi = np.degrees(ellipse_azimuth(JJ))
+    ell = ellipticity(JJ)
+    ell_angle_rad = ellipticity_angle(JJ)
     ell_angle = np.degrees(ell_angle_rad)
 
     def add_ellipticity_metrics(text):
@@ -412,23 +416,24 @@ def interpret(J):
         return text
 
     s = f"Intensity is {inten:.3f}\n"
-    s += f"Phase is {phaze:.1f}°\n"
+    s += f"Phase is {np.degrees(phase(JJ)):.1f}°\n"  # phase is given in the user's convention
 
-    if abs(ell_angle_rad) < eps:
-        ang = np.arctan2(mag2, mag1) * 180 / np.pi
-        return s + f"Linear polarization at {ang:f} degrees CCW from x - axis"
+    # test linearity with S3 / S0: ellipticity_angle() takes a square root, which turns
+    # round-off of 1e-16 into 1e-8 and would make some linear states look elliptical
+    if abs(np.imag(np.conjugate(JI[0]) * JI[1])) < eps * inten:
+        return s + f"Linear polarization at {azi:f} degrees CCW from x - axis"
 
     if abs(abs(ell_angle_rad) - np.pi / 4) < eps:
-        if ell_angle_rad < 0:
+        if ell_angle_rad > 0:
             return s + "Right circular polarization"
         return s + "Left circular polarization"
 
-    if ell_angle_rad < 0:
+    if ell_angle_rad > 0:
         hand = "Right"
-        non_rotated = abs(delta + np.pi / 2) < eps
+        non_rotated = abs(delta - np.pi / 2) < eps
     else:
         hand = "Left"
-        non_rotated = abs(delta - np.pi / 2) < eps
+        non_rotated = abs(delta + np.pi / 2) < eps
 
     if non_rotated:
         s += f"{hand} elliptical polarization, non - rotated\n"
@@ -489,8 +494,9 @@ def phase(J):
 
 
 def _ellipticity_handedness(J):
-    """Return handedness sign term proportional to the Stokes S3 component."""
-    return np.imag(np.conjugate(J[..., 0]) * J[..., 1])
+    """Return handedness sign term proportional to the Stokes S3 component (> 0 for right-handed)."""
+    h = np.imag(np.conjugate(J[..., 0]) * J[..., 1])
+    return -h if alternate_sign_convention else h  # handedness is physical: same in both conventions
 
 
 def ellipse_azimuth(J):
@@ -573,8 +579,8 @@ def amplitude_ratio(J):
     """
     Return the ratio of electric fields.
 
-    This is the amplitude of the vibrations along x measured
-    relative to the amplitude along y.
+    This is the amplitude of the vibrations along y measured
+    relative to the amplitude along x, abs(Ey) / abs(Ex).
     """
     Ex0, Ey0 = np.abs(J)
     if Ex0 == 0:
@@ -609,8 +615,7 @@ def polarization_variable(J):
 def poincare_point(J):
     """Return the point on the Poincaré sphere."""
     longitude = 2 * ellipse_azimuth(J)
-    a, b = ellipse_axes(J)
-    latitude = 2 * np.arctan2(b, a)
+    latitude = 2 * ellipticity_angle(J)  # RCP at the north pole, LCP at the south pole
     return latitude, longitude
 
 
@@ -626,6 +631,7 @@ def jones_op_to_mueller_op(JJ):
     Returns:
         equivalent 4x4 Mueller matrix
     """
+    JJ = np.asarray(JJ)
     if alternate_sign_convention:
         J = np.conjugate(JJ)
     else:
@@ -686,6 +692,7 @@ def jones_to_stokes(J):
     Returns:
         Stokes vector
     """
+    J = np.asarray(J)
     if J.ndim == 1:
         return _jones_to_stokes(J)
 

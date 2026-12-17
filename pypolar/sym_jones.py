@@ -147,7 +147,9 @@ def op_mirror():
 
 def op_rotation(theta):
     """
-    Jones matrix operator to rotate light around the optical axis.
+    Jones matrix operator that rotates the coordinate frame by +theta about the optical axis.
+
+    Equivalently it rotates the polarization state by -theta.
 
     Args:
         theta : angle of rotation about optical axis  [radians]
@@ -165,7 +167,7 @@ def op_quarter_wave_plate(theta):
     The QWP is rotated about a normal to its surface.
 
     Args:
-        theta : angle from fast-axis to horizontal plane  [radians]
+        theta : angle of fast axis measured CCW from horizontal  [radians]
 
     Returns:
         2x2 matrix of the quarter-wave plate operator     [-]
@@ -180,7 +182,7 @@ def op_half_wave_plate(theta):
     The HWP is rotated about a normal to its surface.
 
     Args:
-        theta : angle from fast-axis to horizontal plane  [radians]
+        theta : angle of fast axis measured CCW from horizontal  [radians]
 
     Returns:
         2x2 matrix of the half-wave plate operator     [-]
@@ -201,9 +203,12 @@ def op_fresnel_reflection(m, theta, n_i=1):
         2x2 matrix of the Fresnel reflection operator     [-]
     """
     m_rel = m / n_i
-    return sympy.Matrix(
+    R = sympy.Matrix(
         [[sym_fresnel.r_par_amplitude(m_rel, theta), 0], [0, sym_fresnel.r_per_amplitude(m_rel, theta)]]
     )
+    if alternate_sign_convention:
+        return sympy.conjugate(R)
+    return R
 
 
 def op_fresnel_transmission(m, theta, n_i=1):
@@ -225,7 +230,10 @@ def op_fresnel_transmission(m, theta, n_i=1):
     m_rel = m / n_i
     tpar = sym_fresnel.t_par_amplitude(m_rel, theta)
     tper = sym_fresnel.t_per_amplitude(m_rel, theta)
-    return sympy.Matrix([[tpar, 0], [0, tper]])
+    T = sympy.Matrix([[tpar, 0], [0, tper]])
+    if alternate_sign_convention:
+        return sympy.conjugate(T)
+    return T
 
 
 def field_linear(theta):

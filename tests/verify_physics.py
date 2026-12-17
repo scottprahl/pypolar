@@ -168,8 +168,13 @@ def _jones_mueller_ops_agree():
     # sibling agreement: M(J) from jones_op_to_mueller_op should equal the hand-written Mueller matrix
     ops = [("op_linear_polarizer", (0.3,)), ("op_retarder", (0.3, 0.7)), ("op_rotation", (0.3,)),
            ("op_quarter_wave_plate", (0.3,)), ("op_half_wave_plate", (0.3,)), ("op_attenuator", (0.4,)),
-           ("op_mirror", ()), ("op_fresnel_reflection", (1.5, 0.6)), ("op_fresnel_transmission", (1.5, 0.6))]
+           ("op_mirror", ()), ("op_fresnel_reflection", (1.5, 0.6))]
     cases = [(n, jones.jones_op_to_mueller_op(getattr(jones, n)(*a)), getattr(mueller, n)(*a)) for n, a in ops]
+    # transmission acts on power: the amplitude matrix times n cos(theta_t) / cos(theta_i)
+    for m, t in ((1.5, 0.6), (1.33, 1.2)):
+        flux = m * np.cos(np.arcsin(np.sin(t) / m)) / np.cos(t)
+        amplitude = jones.jones_op_to_mueller_op(jones.op_fresnel_transmission(m, t))
+        cases.append((f"op_fresnel_transmission m={m}", flux * amplitude, mueller.op_fresnel_transmission(m, t)))
     return check_identity(cases, rtol=1e-12, atol=1e-12, what="jones_op_to_mueller_op(J) = Mueller op")
 
 

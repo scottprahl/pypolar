@@ -268,6 +268,9 @@ class TestNumericParity(unittest.TestCase):
                 np.testing.assert_allclose(_num(getattr(sym_jones, name)()), getattr(jones, name)(), atol=1e-12)
             for args in ((0.3, 0.7), (1.2, np.pi / 2)):
                 np.testing.assert_allclose(_num(sym_jones.op_retarder(*args)), jones.op_retarder(*args), atol=1e-12)
+            for name in ("op_fresnel_reflection", "op_fresnel_transmission"):
+                got = _num(getattr(sym_jones, name)(1.5 - 0.2 * sympy.I, 1.2))
+                np.testing.assert_allclose(got, getattr(jones, name)(1.5 - 0.2j, 1.2), atol=1e-12)
             J = jones.op_quarter_wave_plate(np.pi / 4)
             sJ = sym_jones.op_quarter_wave_plate(sympy.pi / 4)
             np.testing.assert_allclose(

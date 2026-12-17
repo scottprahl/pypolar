@@ -136,7 +136,9 @@ def op_mirror():
 
 def op_rotation(theta):
     """
-    Mueller matrix operator to rotate light around the optical axis.
+    Mueller matrix operator that rotates the coordinate frame by +theta about the optical axis.
+
+    Equivalently it rotates the polarization state by -theta.
 
     Args:
         theta: rotation angle  [radians]
@@ -206,8 +208,13 @@ def op_fresnel_transmission(m, theta, n_i=1):
     """
     Mueller matrix operator for Fresnel transmission at angle theta.
 
-    Convert from the Jones operator so the Mueller operator remains consistent
-    with field-amplitude Fresnel transmission (including phase effects).
+    The matrix acts on transmitted power: for incident Stokes vector S the
+    transmitted Stokes vector carries the irradiance into the second medium, so
+    M[0, 0] = (T_par + T_per) / 2 and M[0, 1] = (T_par - T_per) / 2.  The p and s
+    field amplitudes t_par, t_per are each scaled by the square root of the
+    Poynting-flux factor (n cos(theta_t) / n_i cos(theta_i) for a real index)
+    before conversion, which preserves their relative phase.  Beyond the
+    critical angle the matrix is zero.
 
     Args:
         m :     complex index of refraction       [-]
@@ -217,9 +224,12 @@ def op_fresnel_transmission(m, theta, n_i=1):
     Returns:
         4x4 Fresnel transmission operator         [-]
     """
+    c, d, m_rel = pypolar.fresnel._cosines(m, theta, n_i)  # pylint: disable=protected-access
+    f_par = np.real(d * np.conjugate(m_rel) / m_rel) / c  # same flux factors as fresnel.T_par and T_per
+    f_per = np.real(d) / c
     J = pypolar.jones.op_fresnel_transmission(m, theta, n_i=n_i)
-    T = pypolar.jones.jones_op_to_mueller_op(J)
-    return T
+    J = np.diag([np.sqrt(f_par), np.sqrt(f_per)]) @ J
+    return pypolar.jones.jones_op_to_mueller_op(J)
 
 
 def stokes_linear(theta):
@@ -441,6 +451,7 @@ def stokes_to_jones(S):
         Jones vector with shape `(2,)`, array of Jones vectors with shape `(n, 2)`,
         or `None` for invalid array shape.
     """
+    S = np.asarray(S)
     if S.ndim == 1:
         return _stokes_to_jones(S)
 
@@ -468,6 +479,7 @@ def mueller_to_jones(M):
     Returns:
         Corresponding 2x2 Jones matrix.
     """
+    M = np.asarray(M)
     A = np.empty((2, 2))
     A[0, 0] = np.sqrt((M[0, 0] + M[0, 1] + M[1, 0] + M[1, 1]) / 2)
     A[0, 1] = np.sqrt((M[0, 0] + M[0, 1] - M[1, 0] - M[1, 1]) / 2)
@@ -480,7 +492,10 @@ def mueller_to_jones(M):
     theta[1, 0] = np.arctan2(M[3, 0] + M[3, 1], M[2, 0] + M[2, 1])
     theta[1, 1] = np.arctan2(M[3, 2] - M[2, 3], M[2, 2] + M[3, 3])
 
-    return A * np.exp(1j * theta)
+    JJ = A * np.exp(1j * theta)
+    if pypolar.jones.alternate_sign_convention:
+        return np.conjugate(JJ)
+    return JJ
 
 
 def _to_real_array(x, eps=1e-12):

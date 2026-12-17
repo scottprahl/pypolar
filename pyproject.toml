@@ -127,8 +127,6 @@ lint.pydocstyle.convention = "google"
 [tool.coverage.run]
 source = ["pypolar"]
 branch = true
-# the serial-port driver needs a Gaertner ellipsometer attached, so CI cannot run it
-omit = ["*/pypolar/gaertner.py"]
 
 [tool.coverage.report]
 show_missing = true
@@ -149,7 +147,8 @@ ignore = [
   "docs/*",
   "docs/**/*",
   "Makefile",
-  "pypolar/gaerter-arduino-controller.ino",
+  "firmware/*",
+  "firmware/**/*",
   "pypolar/jupyter_lite_config.json",
   "release.txt",
 ]

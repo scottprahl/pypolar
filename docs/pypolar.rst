@@ -52,7 +52,7 @@ pypolar.ellipsometry
 .. automodule:: pypolar.ellipsometry
    :members:
 
-pypolar.gaerter
+pypolar.gaertner
 ======================
 
 .. automodule:: pypolar.gaertner

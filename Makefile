@@ -47,6 +47,7 @@ help:
 	@echo "  note-test      - Test all notebooks for errors"
 	@echo "  coverage       - Unit-test coverage report (htmlcov/)"
 	@echo "  physverify     - Physics verification (local only) + static scan"
+	@echo "  firmware-test  - Compile the Arduino sketch on this computer and simulate the ellipsometer"
 	@echo ""
 	@echo "Packaging Targets:"
 	@echo "  lint           - Run pylint"
@@ -94,6 +95,17 @@ coverage:
 note-test:
 	$(RUN) pytest --verbose tests/test_all_notebooks.py
 	@echo "✅ Notebook check complete"
+
+.PHONY: firmware-test
+firmware-test:
+	@mkdir -p build
+	$(CXX) -std=c++17 -Wall -Wextra -Werror -Ifirmware/simulation \
+	  firmware/simulation/simulate.cpp -o build/simulate-digitalread
+	build/simulate-digitalread
+	$(CXX) -std=c++17 -Wall -Wextra -Werror -Ifirmware/simulation -DUSE_DIRECT_PORT_READ=1 -D__AVR_ATmega328P__ \
+	  firmware/simulation/simulate.cpp -o build/simulate-portread
+	build/simulate-portread
+	@echo "✅ Firmware simulation complete"
 
 .PHONY: physverify
 physverify:

@@ -1,6 +1,20 @@
 Changelog
 =================================================
 
+1.3.0 (unreleased)
+------------------
+* fix `tanpsi_Delta_from_rho()` returning Delta off by pi when Re(rho) < 0; now also accepts arrays.
+* fix `null_angles()`: the fourth zone-1 pair had analyzer angle pi instead of A + pi.
+* fix `null_angles_report()` ignoring `deg` and labelling radians as degrees.
+* fix rotating-analyzer QWP model (signal and inversion) to match Azzam & Bashara eqn 3.297.
+* fix `rotating_analyzer_signal_from_rho()` and `rho_from_rotating_analyzer_data()` with `deg=True`.
+* fix swapped polarizer/analyzer values in zone 2/4 null-angle error messages.
+* remove unused `rotating_analyzer_signal_from_rho_old()` and `rho_from_rotating_analyzer_data_old()`.
+* require matplotlib >= 3.3.
+* add `tests/test_ellipsometry.py`; unit-test coverage is now 100%.
+* drop Python 3.10, add Python 3.15.
+* add physverify physics checks (`make physverify`, local only).
+
 1.2.0 (2/13/2026)
 -----------------
 * add robust `interpret()` diagnostics across Jones/Mueller for malformed and unphysical inputs.

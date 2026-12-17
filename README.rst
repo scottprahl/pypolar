@@ -1,47 +1,53 @@
-.. |pypi| image:: https://img.shields.io/pypi/v/pypolar?color=68CA66
+.. |test-badge| image:: https://github.com/scottprahl/pypolar/actions/workflows/test.yaml/badge.svg
+   :target: https://github.com/scottprahl/pypolar/actions/workflows/test.yaml
+   :alt: Testing
+
+.. |coverage-badge| image:: https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/scottprahl/pypolar/badges/coverage.json
+   :target: https://github.com/scottprahl/pypolar/actions/workflows/test.yaml
+   :alt: Coverage
+
+.. |pypi-badge| image:: https://img.shields.io/pypi/v/pypolar?color=4c1
    :target: https://pypi.org/project/pypolar/
    :alt: PyPI
 
-.. |github| image:: https://img.shields.io/github/v/tag/scottprahl/pypolar?label=github&color=v
-   :target: https://github.com/scottprahl/pypolar
-   :alt: GitHub
+.. |pyversions-badge| image:: https://img.shields.io/pypi/pyversions/pypolar?color=4c1
+   :target: https://pypi.org/project/pypolar/
+   :alt: Python versions
 
-.. |conda| image:: https://img.shields.io/conda/v/conda-forge/pypolar?label=conda&color=68CA66
+.. |conda-badge| image:: https://img.shields.io/conda/vn/conda-forge/pypolar?label=conda&color=4c1
    :target: https://github.com/conda-forge/pypolar-feedstock
    :alt: Conda
 
-.. |doi| image:: https://zenodo.org/badge/DOI/10.5281/zenodo.8358111.svg
-   :target: https://doi.org/10.5281/zenodo.8358111
-   :alt: DOI
+.. |downloads-badge| image:: https://img.shields.io/pypi/dm/pypolar?color=4c1
+   :target: https://pypi.org/project/pypolar/
+   :alt: Downloads
 
-.. |license| image:: https://img.shields.io/github/license/scottprahl/pypolar?color=68CA66
+.. |license-badge| image:: https://img.shields.io/github/license/scottprahl/pypolar?color=4c1
    :target: https://github.com/scottprahl/pypolar/blob/main/LICENSE.txt
    :alt: License
 
-.. |test| image:: https://github.com/scottprahl/pypolar/actions/workflows/test.yaml/badge.svg
-   :target: https://github.com/scottprahl/pypolar/actions/workflows/test.yaml
-   :alt: Testing Status
-
-.. |docs| image:: https://readthedocs.org/projects/pypolar/badge?color=68CA66
+.. |readthedocs-badge| image:: https://readthedocs.org/projects/pypolar/badge
    :target: https://pypolar.readthedocs.io
-   :alt: Documentation
+   :alt: Docs
 
-.. |down| image:: https://img.shields.io/pypi/dm/pypolar?color=68CA66
-   :target: https://pypi.org/project/pypolar/
-   :alt: Download Count
+.. |doi-badge| image:: https://img.shields.io/badge/DOI-10.5281%2Fzenodo.8358111-4c1
+   :target: https://doi.org/10.5281/zenodo.8358111
+   :alt: DOI
 
-.. |lite| image:: https://img.shields.io/badge/try-JupyterLite-68CA66.svg
+.. |lite-badge| image:: https://img.shields.io/badge/try-JupyterLite-4c1.svg
    :target: https://scottprahl.github.io/pypolar/
-   :alt: Try Online
+   :alt: Try JupyterLite
+
 
 pypolar
 =======
 
-|pypi| |github| |conda| |doi|
-
-|license| |test| |docs| |down|
-
-|lite|
+=================  =====================================================================
+**Testing**        |test-badge| |coverage-badge|
+**Package**        |pypi-badge| |conda-badge| |pyversions-badge| |downloads-badge|
+**Documentation**  |readthedocs-badge| |doi-badge| |license-badge|
+**Explore**        |lite-badge|
+=================  =====================================================================
 
 ``pypolar`` is a Python library for simulating, analyzing, and visualizing the polarization state of light as it propagates through optical systems. The package supports modeling with both Jones and Mueller calculus frameworks and includes functionality relevant to education, research, ellipsometry, and polarimetric system design.
 
@@ -130,7 +136,7 @@ Comprehensive user documentation, theory notes, and executable Jupyter examples 
 
 or use immediately in your browser via the JupyterLite button below
 
-    |lite|
+    |lite-badge|
 
 ----
 
@@ -273,17 +279,19 @@ produces:
 Citation
 --------
 
-If you use ``pypolar`` in academic, instructional, or applied technical work, please cite:
-
 Prahl, S. (2026). *pypolar: A Python module for polarization using Jones and Mueller calculus* (Version 1.2.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.8358111
 
+The DOI above is the Zenodo concept DOI, which always resolves to the newest release.
+Zenodo also assigns a separate DOI to every release. To cite the exact version you used,
+choose it from the version list on the `Zenodo record <https://doi.org/10.5281/zenodo.8358111>`_
+and use that DOI instead.
 
 BibTeX
 ^^^^^^
 
 .. code-block:: bibtex
 
-   @software{pypolar_prahl_2026,
+   @software{prahl_pypolar_2026,
      author    = {Scott Prahl},
      title     = {pypolar: A Python module for polarization using Jones and Mueller calculus},
      year      = {2026},

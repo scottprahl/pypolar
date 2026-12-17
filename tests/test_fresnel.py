@@ -336,5 +336,26 @@ class TestFresnelEllipsometryHelpers(unittest.TestCase):
         self.assertLess(min(abs(m_est_deg - m_true), abs(m_est_deg + m_true)), 1e-6)
 
 
+class TestInputValidation(unittest.TestCase):
+    """Invalid refractive indices and incidence angles are rejected."""
+
+    def test_non_finite_index(self):
+        """NaN or infinite refractive index raises ValueError."""
+        for m in (np.nan, np.inf, complex(1.5, np.nan)):
+            with self.assertRaises(ValueError):
+                fresnel.R_par(m, 0.5)
+
+    def test_complex_incidence_angle(self):
+        """A complex angle with zero imaginary part is accepted; otherwise rejected."""
+        self.assertAlmostEqual(fresnel.R_par(1.5, 0.5 + 0j), fresnel.R_par(1.5, 0.5))
+        with self.assertRaises(ValueError):
+            fresnel.R_par(1.5, 0.5 + 0.1j)
+
+    def test_non_finite_incidence_angle(self):
+        """NaN incidence angle raises ValueError."""
+        with self.assertRaises(ValueError):
+            fresnel.R_par(1.5, np.nan)
+
+
 if __name__ == "__main__":
     unittest.main()

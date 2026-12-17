@@ -507,19 +507,7 @@ def _to_real_array(x, eps=1e-12):
 def _interpret_mueller_matrix(M):
     """Interpret a 4x4 Mueller matrix with basic physical-admissibility checks."""
     eps = 1e-12
-    MM, error = _to_real_array(M, eps=eps)
-    if error is not None:
-        message = "Malformed input: %s" % error
-        print(message)
-        return message
-
-    if MM.shape != (4, 4):
-        message = (
-            "Malformed input: expected a Stokes vector with shape (4,) "
-            "or a Mueller matrix with shape (4, 4), got shape %s" % (MM.shape,)
-        )
-        print(message)
-        return message
+    MM = np.asarray(M, dtype=float)  # interpret() has already validated shape and values
 
     lines = ["Detected 4x4 Mueller matrix input.", "Basic physical-admissibility checks:"]
     warnings = []

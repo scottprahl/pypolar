@@ -241,5 +241,42 @@ class TestMuellerConversions(unittest.TestCase):
         self.assertEqual(buf.getvalue(), "")
 
 
+class TestInterpretEdgeCases(unittest.TestCase):
+    """mueller.interpret() diagnostics for unusual input."""
+
+    def test_nearly_real_input_is_accepted(self):
+        """Imaginary parts below round-off are dropped."""
+        self.assertIn("Unpolarized", mueller.interpret(np.array([1, 0, 0, 0], dtype=complex) + 1e-15j))
+
+    def test_non_numeric_and_non_finite(self):
+        """Strings and NaN are reported as malformed."""
+        self.assertIn("numeric", mueller.interpret(["a", "b", "c", "d"]))
+        self.assertIn("NaN", mueller.interpret([1, np.nan, 0, 0]))
+
+    def test_impossible_stokes_vectors(self):
+        """Negative intensity and polarization without intensity are impossible."""
+        self.assertIn("intensity I must be >= 0", mueller.interpret([-1, 0, 0, 0]))
+        self.assertIn("zero intensity", mueller.interpret([0, 0.5, 0, 0]))
+
+    def test_left_elliptical(self):
+        """Negative V and non-circular state is left elliptical."""
+        S = mueller.stokes_elliptical(1, 0.3, -0.2)
+        self.assertIn("Left elliptical", mueller.interpret(S))
+
+    def test_mueller_matrix_warnings(self):
+        """Unphysical Mueller matrices produce the matching warnings."""
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            negative = mueller.interpret(-np.eye(4))
+            zero_m00 = mueller.interpret(np.diag([0, 1, 0, 0]))
+            polarizance = mueller.interpret(np.array([[1, 0, 0, 0], [2, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]))
+        self.assertIn("M[0,0] is negative", negative)
+        self.assertIn("M[0,0] is zero while other entries are non-zero", zero_m00)
+        self.assertIn("Polarizance > 1", polarizance)
+        with redirect_stdout(buf):
+            zero = mueller.interpret(np.zeros((4, 4)))
+        self.assertNotIn("WARNING", zero.split("Basic")[1].split("\n")[1])
+
+
 if __name__ == "__main__":
     unittest.main()

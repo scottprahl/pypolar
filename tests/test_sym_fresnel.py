@@ -246,5 +246,16 @@ class TestSymFresnelEllipsometry(unittest.TestCase):
         )
 
 
+class TestDegrees(unittest.TestCase):
+    """Degree inputs agree with radian inputs."""
+
+    def test_ellipsometry_index_in_degrees(self):
+        """ellipsometry_index(deg=True) matches the radian call."""
+        m = 1.5
+        rho = sym_fresnel.ellipsometry_rho(m, sp.pi / 3)
+        got = sym_fresnel.ellipsometry_index(rho, 60, deg=True)
+        self.assertAlmostEqual(complex(sp.N(got)), m)
+
+
 if __name__ == "__main__":
     unittest.main()

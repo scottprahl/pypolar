@@ -117,8 +117,8 @@ def tanpsi_Delta_from_rho(rho, deg=False):
 
     rho = tan(psi)*exp(j * Delta)
 
-    Formula from Fujiwara 2007 eqn 4.6 and correspond to the case
-    when the complex refractive index is negative (m = n - k * 1j)
+    Delta is returned in (-pi, pi] so that rho_from_tanpsi_Delta(tanpsi, Delta)
+    recovers rho exactly (convention m = n - k * 1j, Fujiwara 2007 eqn 4.6).
 
     Args:
         rho:   complex reflectance ratio            [-]
@@ -128,13 +128,9 @@ def tanpsi_Delta_from_rho(rho, deg=False):
         tanpsi:  tan(psi) or abs(r_p / r_s)           [-]
         Delta:   phase change caused by reflection  [radians / degrees]
     """
-    Delta = np.arctan2(rho.imag, rho.real)
-    if rho.real < 0:
-        if rho.imag > 0:
-            Delta += np.pi
-        else:
-            Delta -= np.pi
-    tanpsi = abs(rho)
+    # arctan2 already places Delta in the correct quadrant, (-pi, pi]
+    Delta = np.angle(rho)
+    tanpsi = np.abs(rho)
     if deg:
         Delta = np.degrees(Delta)
     return tanpsi, Delta
@@ -216,11 +212,11 @@ def rho_from_zone_2_null_angles(P, A, deg=False):
         P2 = P
 
     if A2 < 0 or A2 > np.pi / 2:
-        print("Analyzer is not zone 2 (0 < %.2f < pi / 2)" % P2)
+        print("Analyzer is not zone 2 (0 < %.2f < pi / 2)" % A2)
         return 0
 
     if P2 < -np.pi / 4 or P2 > 3 * np.pi / 4:
-        print("Polarizer is not zone 2 (-pi / 4 < %.2f < 3pi / 4)" % A2)
+        print("Polarizer is not zone 2 (-pi / 4 < %.2f < 3pi / 4)" % P2)
         return 0
 
     psi = A2
@@ -249,11 +245,11 @@ def rho_from_zone_4_null_angles(P, A, deg=False):
         P4 = P
 
     if A4 < -np.pi / 2 or A4 > 0:
-        print("Analyzer is not zone 4 (-pi / 2 < %.2f < 0)" % P4)
+        print("Analyzer is not zone 4 (-pi / 2 < %.2f < 0)" % A4)
         return 0
 
     if P4 < -3 * np.pi / 4 or P4 > np.pi / 4:
-        print("Polarizer is not zone 4 (-3pi / 4 < %.2f < pi / 4)" % A4)
+        print("Polarizer is not zone 4 (-3pi / 4 < %.2f < pi / 4)" % P4)
         return 0
 
     psi = -A4
@@ -296,7 +292,7 @@ def null_angles(m, theta_i, deg=False):
     pi = np.pi
 
     PA = {}
-    PA[1] = np.array([(p, a), (p + pi, a), (p, a + pi), (p + np.pi, np.pi)])
+    PA[1] = np.array([(p, a), (p + pi, a), (p, a + pi), (p + pi, a + pi)])
     PA[2] = np.array([(pi / 2 - p, a), (3 * pi / 2 - p, a), (pi / 2 - p, a + pi), (3 * pi / 2 - p, a + np.pi)])
     PA[3] = np.array(
         [(p + pi / 2, pi - a), (p + 3 * pi / 2, pi - a), (p + pi / 2, 2 * pi - a), (p + 3 * pi / 2, 2 * pi - a)]
@@ -334,8 +330,8 @@ def null_angles_report(m, theta_i, deg=False):
     else:
         theta = np.degrees(theta_i)
 
-    pa = null_angles(m, theta_i)
-    rho = rho_from_m(m, theta_i)
+    pa = null_angles(m, theta, deg=True)
+    rho = rho_from_m(m, theta, deg=True)
 
     tanpsi = np.abs(rho)
     psi = np.arctan(tanpsi)
@@ -389,51 +385,6 @@ def rotating_analyzer_signal(phi, IDC, IS, IC, noise=0, deg=False):
     base = IDC + IS * np.sin(2 * phi_radians) + IC * np.cos(2 * phi_radians)
     noise = np.random.normal(0, noise, len(phi))
     return base + noise
-
-
-def rotating_analyzer_signal_from_rho_old(phi, rho, P, QWP=False, average=1, noise=0, deg=False):
-    """
-    Create normalized rotating ellipsometer signal for sample.
-
-    Generate the expected reading at each analyzer angle in an ellipsometer
-    with a sample characterized by a material with an ellipsometer parameter
-    rho = tan(psi)exp(j * Delta)
-
-    This is a classic
-    source::polarizer::QWP::sample::analyzer::detector
-    arrangement.  The QWP is oriented at +45° if present.
-
-    Note that the default returned array is normalized between 0 and 1.
-    therefore the noise should be scaled accordingly.
-
-    Args:
-        phi:     array of analyzer angles from 0 to 2pi   [radians / degrees]
-        rho:     ellipsometer parameter for surface       [complex]
-        P:       angle of polarizer                       [radians / degrees]
-        QWP:     True if QWP is present
-        average: average value of signal over 2pi         [AU]
-        noise:   std dev of normal noise distribution     [AU]
-        deg:     phi and P are in degrees                 [True / False]
-
-    Returns:
-        Array of ellipsometer readings for each angle phi [-]
-    """
-    if deg:
-        tanP = np.tan(np.radians(P))
-        phi_radians = np.radians(phi)
-    else:
-        tanP = np.tan(P)
-        phi_radians = phi
-    tanpsi = np.abs(rho)
-    Delta = np.angle(rho)
-    if QWP:
-        Delta -= np.pi / 2
-    denom = tanpsi**2 + tanP**2
-    alpha = (tanpsi**2 - tanP**2) / denom
-    beta = 2 * tanpsi * np.cos(Delta) * tanP / denom
-    base = 1 + alpha * np.cos(2 * phi_radians) + beta * np.sin(2 * phi_radians)
-    noise = np.random.normal(0, noise, len(phi))
-    return average * base + noise
 
 
 def RAE_from_rho(phi, rho, P, average=1, noise=0, deg=False):
@@ -521,9 +472,9 @@ def rotating_analyzer_signal_from_rho(phi, rho, P, QWP=False, average=1, noise=0
     if QWP:
         psi = np.arctan(tanpsi)
         alpha = -np.cos(2 * psi)
-        beta = np.sin(2 * psi) * np.cos(Delta + 2 * P_radians)
+        beta = np.sin(2 * psi) * np.sin(Delta + 2 * P_radians)
     else:
-        tanP = np.tan(P)
+        tanP = np.tan(P_radians)
         denom = tanpsi**2 + tanP**2
         alpha = (tanpsi**2 - tanP**2) / denom
         beta = (2 * tanpsi * np.cos(Delta) * tanP) / denom
@@ -588,58 +539,17 @@ def find_fourier(phi, signal, deg=False):
     return I_ave, alpha, beta
 
 
-def rho_from_rotating_analyzer_data_old(phi, signal, P, QWP=False, deg=False):
-    """
-    Recover rho from rotating analyzer data (old version).
-
-    This is done by fitting the signal to
-             I_ave * (1 + alpha * cos(2 * phi) + beta * sin(2 * phi))
-    Then alpha and beta are used to find tan(psi) and Delta following
-    e.g. eqn 4.24 in Fujiwara.
-
-    Args:
-        phi:     array of analyzer angles               [radians / degrees]
-        signal:  array of ellipsometer intensities      [AU]
-        P:       incident polarization azimuthal angle  [radians / degrees]
-        QWP:     True if QWP is present
-        deg:     phi and P are in degrees               [True / False]
-
-    Returns:
-        rho = tan(psi)*exp(1j * Delta)                    [-]
-        fit: array of fitted data
-    """
-    if deg:
-        tanP = np.tan(np.radians(P))
-        phi_radians = np.radians(phi)
-    else:
-        tanP = np.tan(P)
-        phi_radians = phi
-
-    I_ave, alpha, beta = find_fourier(phi_radians, signal)
-    arg = beta / np.sqrt(abs(1 - alpha**2)) * np.sign(tanP)
-    if arg > 1:
-        Delta = 0
-    elif arg < -1:
-        Delta = np.pi
-    else:
-        Delta = np.arccos(arg)
-
-    if QWP:
-        Delta += np.pi / 2
-
-    tanpsi = np.sqrt(abs(1 + alpha) / abs(1 - alpha)) * np.abs(tanP)
-    rho = tanpsi * np.exp(1j * Delta)
-
-    fit = I_ave * (1 + alpha * np.cos(2 * phi_radians) + beta * np.sin(2 * phi_radians))
-    return rho, fit
-
-
 def rho_from_rotating_analyzer_data(phi, signal, P, QWP=False, deg=False):
     """
     Recover rho from rotating analyzer data.
 
-    Based on equation 3.297 from Azzam
-    (should be fixed to work with any P value)
+    Based on equation 3.297 from Azzam.  With a QWP its fast axis is at +45°
+    (as in `rotating_analyzer_signal_from_rho`).
+
+    A rotating analyzer measures only cos(Delta), so the handedness of the
+    reflected light is lost.  Without a QWP the result is exact when
+    0 < Delta < pi; with a QWP when 0 < Delta + 2P - pi/2 < pi (mod 2pi).
+    Choose P accordingly.
 
     Args:
         phi:     array of analyzer angles               [radians / degrees]
@@ -661,19 +571,17 @@ def rho_from_rotating_analyzer_data(phi, signal, P, QWP=False, deg=False):
 
     I_ave, alpha, beta = find_fourier(phi_radians, signal)
 
-    if QWP:
-        tanPC = np.tan(P_radians + np.pi / 4)
-        factor = (1 + 1j * tanPC) / (1 - 1j * tanPC)
-    else:
-        factor = np.tan(P_radians)
-
     delta = complex(1 - alpha**2 - beta**2, 0)
-    rho = (1 + alpha) / (beta - 1j * np.sqrt(delta)) * factor
-    rho *= np.exp(-1j * np.pi / 2 * QWP)
-
     fit = I_ave * (1 + alpha * np.cos(2 * phi_radians) + beta * np.sin(2 * phi_radians))
 
-    if 0 <= P <= np.pi / 2:
+    if QWP:
+        # Azzam & Bashara eqn 3.297 with an ideal QWP (rho_c = -j) at C = +45 degrees:
+        # [tan C + rho_c tan(P - C)] / [1 - rho_c tan C tan(P - C)] = exp(j(pi/2 - 2P))
+        rho_eff = (1 + alpha) / (beta - 1j * np.sqrt(delta))
+        return rho_eff * np.exp(1j * (np.pi / 2 - 2 * P_radians)), fit
+
+    rho = (1 + alpha) / (beta - 1j * np.sqrt(delta)) * np.tan(P_radians)
+    if 0 <= P_radians <= np.pi / 2:
         return rho, fit
 
     return np.conjugate(rho), fit

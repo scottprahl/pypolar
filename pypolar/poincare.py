@@ -56,13 +56,7 @@ def draw_empty_sphere(ax=None, **kwargs):
 
     ax.view_init(elev=30, azim=45)
 
-    try:
-        ax.set_box_aspect((1, 1, 1))
-    except AttributeError:
-        try:
-            ax.set_aspect("equal")
-        except NotImplementedError:
-            pass
+    ax.set_box_aspect((1, 1, 1))
 
     u = np.radians(np.linspace(0, 360, 90))
     v = np.radians(np.linspace(0, 180, 90))

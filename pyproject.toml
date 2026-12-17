@@ -27,23 +27,23 @@ keywords = [
     ]
 readme = "README.rst"
 license = "MIT"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Science/Research",
     "Topic :: Scientific/Engineering",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
 ]
 dynamic = ["version"]
 dependencies = [
     "numpy",
-    "matplotlib",
+    "matplotlib>=3.3",
     "scipy",
     "sympy"
 ]
@@ -66,12 +66,14 @@ dev = [
 
   # Testing / Lint / QA
   "pytest",
+  "pytest-cov",
   "ruff",
   "yamllint",
   "rstcheck[toml,sphinx]",
   "pylint",
   "pyroma",
   "black[jupyter]",
+  "physverify",
 
   # Release / packaging checks
   "build",
@@ -100,7 +102,7 @@ Changelog = "https://github.com/scottprahl/pypolar/blob/main/CHANGELOG.rst"
 
 [tool.black]
 line-length = 120
-target-version = ["py310", "py311", "py312", "py313", "py314"]
+target-version = ["py311", "py312", "py313", "py314", "py315"]
 
 [tool.pylint]
 disable = [
@@ -116,6 +118,24 @@ exclude = ["docs", ".venv"]
 lint.select = ["D", "E", "F", "W"]
 lint.ignore = ["D200", "D212", "F403"]
 lint.pydocstyle.convention = "google"
+
+[tool.coverage.run]
+source = ["pypolar"]
+branch = true
+# the serial-port driver needs a Gaertner ellipsometer attached, so CI cannot run it
+omit = ["*/pypolar/gaertner.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+# The whole package is covered, so hold it there.  Never lower this to make a run
+# pass; add the test the new code needs instead.
+fail_under = 100
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+]
 
 [tool.check-manifest]
 ignore = [

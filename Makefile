@@ -1,7 +1,7 @@
 PACKAGE         := pypolar
 GITHUB_USER     := scottprahl
 
-PY_VERSION      ?= 3.14
+PY_VERSION      ?= 3.15
 UV              ?= uv
 RUN             := $(UV) run --extra dev
 RUN_DOCS        := $(UV) run --extra docs
@@ -45,6 +45,8 @@ help:
 	@echo "Test Targets:"
 	@echo "  test           - Run pytest on python files"
 	@echo "  note-test      - Test all notebooks for errors"
+	@echo "  coverage       - Unit-test coverage report (htmlcov/)"
+	@echo "  physverify     - Physics verification (local only) + static scan"
 	@echo ""
 	@echo "Packaging Targets:"
 	@echo "  lint           - Run pylint"
@@ -78,10 +80,25 @@ dist:
 test:
 	$(RUN) pytest $(PYTEST_OPTS) tests --ignore=tests/test_all_notebooks.py
 
+# unit tests only (no physverify checks), so local runs match the CI badge
+.PHONY: coverage
+coverage:
+	@$(RM) .coverage
+	$(RUN) pytest $(PYTEST_OPTS) -p no:physverify tests --ignore=tests/test_all_notebooks.py \
+	    --cov --cov-report= --cov-fail-under=0
+	@$(RUN) coverage report
+	@$(RUN) coverage html
+	@echo "HTML report in htmlcov/index.html"
+
 .PHONY: note-test
 note-test:
 	$(RUN) pytest --verbose tests/test_all_notebooks.py
 	@echo "✅ Notebook check complete"
+
+.PHONY: physverify
+physverify:
+	$(RUN) physverify scan $(PACKAGE)
+	$(RUN) physverify run tests/verify_physics.py
 
 .PHONY: html
 html:
@@ -209,9 +226,10 @@ clean: lite-clean
 	@find . -name '.DS_Store' -type f -delete
 	@find . -name '.ipynb_checkpoints' -type d -prune -exec rm -rf {} +
 	@find . -name '.pytest_cache' -type d -prune -exec rm -rf {} +
-	@/bin/rm -rf .ruff_cache
-	@/bin/rm -rf docs/api
-	@/bin/rm -rf docs/_build
+	$(RMR) .ruff_cache htmlcov
+	$(RM) .coverage
+	$(RMR) docs/api
+	$(RMR) docs/_build
 
 .PHONY: realclean
 realclean: clean
@@ -220,4 +238,5 @@ realclean: clean
 	@git worktree prune || true
 	$(RMR) "$(WORKTREE)"
 	$(RMR) .venv
+	$(RMR) docs/omlc.org docs/refractiveindex.info
 	@$(RM) uv.lock

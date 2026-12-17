@@ -194,5 +194,46 @@ class TestSymMuellerInterpret(unittest.TestCase):
         self.assertIn("No violations found in necessary symbolic checks.", summary)
 
 
+class TestSymbolicInterpretEdgeCases(unittest.TestCase):
+    """sym_mueller.interpret() diagnostics for unusual input."""
+
+    def _interpret(self, S):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            return sym_mueller.interpret(S)
+
+    def test_malformed(self):
+        """Unconvertible, non-finite and complex inputs are malformed."""
+        self.assertIn("convertible", self._interpret("abc"))
+        self.assertIn("NaN or infinite", self._interpret([1, sympy.oo, 0, 0]))
+        self.assertIn("must be real", self._interpret([1, sympy.I, 0, 0]))
+
+    def test_row_vector(self):
+        """A 1x4 row vector is accepted."""
+        self.assertIn("Unpolarized", self._interpret(sympy.Matrix([[1, 0, 0, 0]])))
+
+    def test_impossible_stokes_vectors(self):
+        """Negative intensity and polarization without intensity are impossible."""
+        self.assertIn("intensity I must be >= 0", self._interpret([-1, 0, 0, 0]))
+        self.assertIn("zero intensity", self._interpret([0, 1, 0, 0]))
+
+    def test_no_light_and_partial(self):
+        """Zero vector, partial polarization and an undetermined symbolic state."""
+        self.assertIn("No light", self._interpret([0, 0, 0, 0]))
+        self.assertIn("Partially polarized", self._interpret([1, sympy.Rational(1, 2), 0, 0]))
+        x = sympy.Symbol("x", positive=True)
+        self.assertIn("undetermined", self._interpret([1, x, 0, 0]))
+
+    def test_mueller_matrix_warnings(self):
+        """Unphysical symbolic Mueller matrices produce the matching warnings."""
+        self.assertIn("M[0,0] is negative", self._interpret(-sympy.eye(4)))
+        self.assertIn("M[0,0] is zero while other entries are non-zero",
+                      self._interpret(sympy.diag(0, 1, 0, 0)))
+        D = sympy.Matrix([[1, 2, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]])
+        self.assertIn("Diattenuation > 1", self._interpret(D))
+        self.assertIn("Polarizance > 1", self._interpret(D.T))
+        self.assertNotIn("M[0,0] is zero while", self._interpret(sympy.zeros(4, 4)))
+
+
 if __name__ == "__main__":
     unittest.main()

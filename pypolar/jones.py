@@ -534,9 +534,7 @@ def ellipse_axes(J):
     bsqr = (Ex0 * S) ** 2 + (Ey0 * C) ** 2 - 2 * Ex0 * Ey0 * C * S * np.cos(delta)
     a = np.sqrt(abs(asqr))
     b = np.sqrt(abs(bsqr))
-    if a < b:
-        return b, a
-    return a, b
+    return max(a, b), min(a, b)
 
 
 def ellipticity(J):
@@ -565,11 +563,8 @@ def ellipticity_angle(J):
     are for right–handed ellipticity.  Negative values for left - handed
     ellipticity.
     """
-    a, b = ellipse_axes(J)
-    if abs(a) >= abs(b):
-        epsilon = np.arctan2(b, a)
-    else:
-        epsilon = np.arctan2(a, b)
+    a, b = ellipse_axes(J)  # a >= b >= 0
+    epsilon = np.arctan2(b, a)
 
     if _ellipticity_handedness(J) < 0:
         return -epsilon

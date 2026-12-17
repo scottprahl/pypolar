@@ -11,6 +11,12 @@ build/
 .cache/
 .pytest_cache/
 
+# Coverage
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
 # Jupyter
 .ipynb_checkpoints/
 
@@ -27,6 +33,7 @@ docs/_build/
 docs/PCA.graffle
 docs/omlc.org/
 docs/refractiveindex.info/
+docs/*pdf
 
 # GitHub Pages
 .gh-pages/

@@ -218,5 +218,33 @@ class TestSymJones(unittest.TestCase):
         )
 
 
+class TestSymbolicAlternateConvention(unittest.TestCase):
+    """Symbolic fields are conjugated in the alternate convention."""
+
+    def tearDown(self):
+        """Restore the default convention."""
+        sym_jones.use_alternate_convention(False)
+
+    def test_fields_are_conjugated(self):
+        """Each complex field constructor returns the conjugate of its default."""
+        calls = (
+            (sym_jones.field_left_circular, ()),
+            (sym_jones.field_ellipsometry, (sympy.Rational(1, 2), sympy.pi / 3)),
+            (sym_jones.field_elliptical, (sympy.pi / 6, sympy.pi / 8)),
+            (sym_jones.field_components, (1, sympy.I)),
+        )
+        for func, args in calls:
+            sym_jones.use_alternate_convention(False)
+            default = func(*args)
+            sym_jones.use_alternate_convention(True)
+            self.assertEqual(sympy.simplify(func(*args) - sympy.conjugate(default)), sympy.zeros(*default.shape))
+
+    def test_jones_to_stokes_accepts_row_vector(self):
+        """A 1x2 row vector gives the same Stokes vector as a column vector."""
+        J = sym_jones.field_linear(sympy.pi / 6)
+        self.assertEqual(sympy.simplify(sym_jones.jones_to_stokes(J.T) - sym_jones.jones_to_stokes(J)),
+                         sympy.zeros(4, 1))
+
+
 if __name__ == "__main__":
     unittest.main()

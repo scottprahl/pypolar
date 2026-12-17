@@ -335,5 +335,59 @@ class TestBasic(unittest.TestCase):
         self.assertIsNone(jones.jones_to_stokes(bad))
 
 
+class TestAlternateConvention(unittest.TestCase):
+    """The alternate sign convention conjugates fields and operators."""
+
+    def setUp(self):
+        """Switch to the alternate convention."""
+        jones.use_alternate_convention(True)
+
+    def tearDown(self):
+        """Restore the default convention."""
+        jones.use_alternate_convention(False)
+
+    def _default(self, func, *args):
+        jones.use_alternate_convention(False)
+        try:
+            return func(*args)
+        finally:
+            jones.use_alternate_convention(True)
+
+    def test_retarder_is_conjugated(self):
+        """op_retarder(theta, delta) becomes the conjugate of the default op_retarder(-theta, delta)."""
+        theta, delta = 0.3, 0.7
+        want = np.conjugate(self._default(jones.op_retarder, -theta, delta))
+        np.testing.assert_allclose(jones.op_retarder(theta, delta), want)
+
+    def test_field_ellipsometry_is_conjugated(self):
+        """field_ellipsometry returns the conjugate of the default field."""
+        want = np.conjugate(self._default(jones.field_ellipsometry, 0.4, 0.9))
+        np.testing.assert_allclose(jones.field_ellipsometry(0.4, 0.9), want)
+
+    def test_mueller_from_jones_is_unchanged_for_real_operators(self):
+        """A real Jones matrix gives the same Mueller matrix in both conventions."""
+        J = jones.op_linear_polarizer(0.3)
+        np.testing.assert_allclose(jones.jones_op_to_mueller_op(J), mueller.op_linear_polarizer(0.3), atol=1e-12)
+
+
+class TestEllipseHelpers(unittest.TestCase):
+    """Ellipse parameters and input checks."""
+
+    def test_normalize_rejects_wrong_size(self):
+        """normalize() needs exactly two components."""
+        with self.assertRaises(ValueError):
+            jones.normalize(np.array([1, 0, 0]))
+
+    def test_axes_and_ellipticity_angle(self):
+        """Axes are (major, minor) and tan(ellipticity angle) = minor / major."""
+        for az in (0.0, 0.4, np.pi / 2, 2.0):
+            for chi in (-0.6, -0.2, 0.0, 0.3, np.pi / 4):
+                J = jones.field_elliptical(az, chi)
+                a, b = jones.ellipse_axes(J)
+                self.assertGreaterEqual(a, b)
+                self.assertAlmostEqual(a**2 + b**2, jones.intensity(J))
+                self.assertAlmostEqual(abs(jones.ellipticity_angle(J)), abs(chi))
+
+
 if __name__ == "__main__":
     unittest.main()

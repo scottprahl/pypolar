@@ -1,6 +1,7 @@
 """Unit tests for visualization helpers and edge cases."""
 
 import importlib
+import warnings
 import unittest
 
 import matplotlib
@@ -391,3 +392,53 @@ class TestVisualization(unittest.TestCase):
         finally:
             plt.rcParams["animation.html"] = previous
             importlib.reload(visualization)
+
+
+class TestPoincareHelpers(unittest.TestCase):
+    """Poincare-sphere helpers and their input checks."""
+
+    def tearDown(self):
+        """Close figures created during tests."""
+        plt.close("all")
+
+    def test_spherical_angles(self):
+        """Azimuth and polar angle of points on the unit sphere."""
+        phi, theta = visualization.spherical_angles(0.0, 1.0, 0.0)
+        self.assertAlmostEqual(phi, np.pi / 2)
+        self.assertAlmostEqual(theta, np.pi / 2)
+        phi, theta = visualization.spherical_angles(0.0, 0.0, 1.0)
+        self.assertAlmostEqual(theta, 0.0)
+
+    def test_great_circle_rejects_zero_vector(self):
+        """A zero endpoint has no direction."""
+        with self.assertRaises(ValueError):
+            visualization.great_circle_points(0, 0, 0, 1, 0, 0)
+
+    def test_stokes_shape_and_zero_intensity(self):
+        """Bad shape and S0 = 0 are rejected."""
+        with self.assertRaises(ValueError):
+            visualization.draw_stokes_poincare(np.array([1, 0, 0]))
+        with self.assertRaises(ValueError):
+            visualization.draw_stokes_poincare(np.array([0, 0, 0, 0]))
+
+    def test_join_jones_poincare_matches_stokes(self):
+        """Joining two Jones vectors draws the same arc as joining their Stokes vectors."""
+        J1, J2 = jones.field_horizontal(), jones.field_right_circular()
+        _, _, line_j = visualization.join_jones_poincare(J1, J2)
+        _, _, line_s = visualization.join_stokes_poincare(jones.jones_to_stokes(J1), jones.jones_to_stokes(J2))
+        np.testing.assert_allclose(np.array(line_j.get_data_3d()), np.array(line_s.get_data_3d()), atol=1e-12)
+
+    def test_draw_jones_ellipse_with_color(self):
+        """A caller-supplied color is used for the axes too, in both styles."""
+        for simple in (False, True):
+            plt.figure()
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)  # color overrides the fmt strings
+                visualization.draw_jones_ellipse(jones.field_elliptical(0.3, 0.2), simple=simple, color="green")
+            ax = plt.gca()
+            self.assertEqual(matplotlib.colors.to_hex(ax.lines[0].get_color()), "#008000")
+
+    def test_draw_empty_sphere_alpha(self):
+        """A caller-supplied alpha is used for the axes."""
+        _, _, artists = visualization.draw_empty_sphere(alpha=0.2)
+        self.assertAlmostEqual(artists["lines"][-1].get_alpha(), 0.2)

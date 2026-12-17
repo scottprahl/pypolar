@@ -30,13 +30,6 @@ __all__ = (
 )
 
 
-def _jones_for_visualization(J):
-    """Return a Jones vector in the plotting convention used by this package."""
-    if pypolar.jones.alternate_sign_convention:
-        return np.conjugate(J)
-    return J
-
-
 def draw_empty_sphere(ax=None, **kwargs):
     """
     Plot an empty Poincaré  sphere.
@@ -279,8 +272,7 @@ def draw_jones_poincare(J, ax=None, label=None, normalize="s0", text_kwargs=None
         tuple: `(fig, ax, artists)` as returned by
         :func:`draw_stokes_poincare`.
     """
-    JJ = _jones_for_visualization(J)
-    S = pypolar.jones.jones_to_stokes(JJ)
+    S = pypolar.jones.jones_to_stokes(J)  # already convention-independent
     return draw_stokes_poincare(S, ax=ax, label=label, normalize=normalize, text_kwargs=text_kwargs, **kwargs)
 
 
@@ -345,8 +337,6 @@ def join_jones_poincare(J1, J2, ax=None, normalize="s0", **kwargs):
         tuple: `(fig, ax, line)` as returned by
         :func:`join_stokes_poincare`.
     """
-    JJ1 = _jones_for_visualization(J1)
-    JJ2 = _jones_for_visualization(J2)
-    S1 = pypolar.jones.jones_to_stokes(JJ1)
-    S2 = pypolar.jones.jones_to_stokes(JJ2)
+    S1 = pypolar.jones.jones_to_stokes(J1)  # already convention-independent
+    S2 = pypolar.jones.jones_to_stokes(J2)
     return join_stokes_poincare(S1, S2, ax=ax, normalize=normalize, **kwargs)

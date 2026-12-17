@@ -357,5 +357,23 @@ class TestInputValidation(unittest.TestCase):
             fresnel.R_par(1.5, np.nan)
 
 
+class TestEnergyConservation(unittest.TestCase):
+    """R + T = 1 at every interface, including total internal reflection and absorbing media."""
+
+    def test_r_plus_t(self):
+        """Dielectric, internal reflection above and below the critical angle, and absorbing media."""
+        for m in (1.5, 1 / 1.5, 1.5 - 2j, 0.2 - 3.5j, 3.9 - 0.02j):
+            for th in np.linspace(0, np.radians(89), 9):
+                self.assertAlmostEqual(fresnel.R_par(m, th) + fresnel.T_par(m, th), 1, places=12)
+                self.assertAlmostEqual(fresnel.R_per(m, th) + fresnel.T_per(m, th), 1, places=12)
+
+    def test_no_transmission_beyond_critical_angle(self):
+        """Total internal reflection transmits no power."""
+        m = 1 / 1.5
+        th = np.linspace(fresnel.critical(m) * 1.01, np.radians(89), 5)
+        np.testing.assert_allclose(fresnel.T_par(m, th), 0, atol=1e-15)
+        np.testing.assert_allclose(fresnel.T_per(m, th), 0, atol=1e-15)
+
+
 if __name__ == "__main__":
     unittest.main()

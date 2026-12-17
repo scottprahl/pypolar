@@ -320,7 +320,7 @@ def draw_ellipse_axes(J, ax, **kwargs):
     ax.plot([0, dx], [0, dy], "g", **kwargs)
     ax.text(dx / 2, dy / 2, "  b", color="green")
     s = f"b / a={b / a:.2f}, "
-    s += rf"$\tan^{{-1}}(b / a)$={float(np.degrees(pypolar.jones.ellipticity_angle(J))):.2f}°"
+    s += rf"$\chi$={float(np.degrees(pypolar.jones.ellipticity_angle(J))):.2f}°"
     ax.text(0, -1.30 * the_max, s, ha="center")
 
     # draw x and y axes
@@ -359,12 +359,12 @@ def draw_ellipse_Ex_Ey(J, ax, **kwargs):
     ax.text(-Ex0, 0, r"$-E_{x0} $", va="bottom", ha="right")
     ax.text(0, Ey0, r"$E_{y0}$", va="bottom", ha="left")
     ax.text(0, -Ey0, r"$-E_{y0}$", va="top", ha="left")
-    ax.text(0, Ey0 / 5, r" $\psi$", va="bottom", ha="left")
+    ax.text(Ex0 / 4, 0, r"$\psi$", va="bottom", ha="left")
     ax.set_xlim(-the_max, the_max)
     ax.set_ylim(-the_max, the_max)
     ax.set_xticks([])
     ax.set_yticks([])
-    psi = np.degrees(np.arctan2(Ex0, Ey0))
+    psi = np.degrees(np.arctan2(Ey0, Ex0))  # tan(psi) = Ey0 / Ex0, as in jones.amplitude_ratio_angle
     s = rf"$E_{{0x}}$={Ex0:.2f}, $E_{{0y}}$={Ey0:.2f}, $\psi$={float(psi):.2f}°"
     ax.text(0, -1.15 * the_max, s, ha="center")
     s = rf"$\phi_x$={float(np.degrees(phix)):.2f}°, "
@@ -410,7 +410,7 @@ def draw_jones_ellipse(J, simple=False, **kwargs):
         ax.plot(xx, yy, "b", **kwargs)
         ax.plot([-Ex0, Ex0], [-Ey0, Ey0], ":r", **kwargs)
         ax.axis("off")
-        ax.text(0, Ey0 / 5, r" $\psi$", va="bottom", ha="left")
+        ax.text(Ex0 / 4, 0, r"$\psi$", va="bottom", ha="left")
         artists = {"lines": list(ax.lines[n_lines:]), "texts": list(ax.texts[n_texts:])}
         return fig, ax, artists
 
@@ -534,7 +534,7 @@ def draw_jones_animated(J, nframes=64, **kwargs):
 
     Returns:
         matplotlib.animation.FuncAnimation: animation handle. The associated
-        figure and axes are available via `ani._fig` and `ani._args[1:]`.
+        figure and axes are available via `ani._fig` and `ani.axes`.
 
     Example:
         Display an animation in Jupyter notebooks::
@@ -561,10 +561,10 @@ def draw_jones_animated(J, nframes=64, **kwargs):
     ax2 = fig.add_subplot(gs[1])
 
     ani = animation.FuncAnimation(
-        fig, _animation_update, frames=np.linspace(0, -2 * np.pi, nframes), fargs=(JJ, ax1, ax2, kwargs)
+        fig, _animation_update, frames=np.linspace(0, -2 * np.pi, nframes, endpoint=False), fargs=(JJ, ax1, ax2, kwargs)
     )
     ani.axes = (ax1, ax2)
-    plt.close()
+    plt.close(fig)
     return ani
 
 

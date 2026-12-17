@@ -111,11 +111,16 @@ def _cosines(m, theta_i, n_i=1, deg=False):
         theta = theta_i * sympy.pi / 180
     else:
         theta = theta_i
+    m = sympy.sympify(m)
+    if sympy.im(m).is_positive:  # pypolar convention: absorbing media have Im(m) <= 0
+        m = sympy.conjugate(m)
     m_rel = m / n_i
     c = sympy.cos(theta)
     s = sympy.sin(theta)
     d = sympy.sqrt(m_rel * m_rel - s * s)  # = m_rel*cos(theta_t)
-    if sympy.im(m_rel) == 0:
+    # for a real index pick the branch that decays beyond the critical angle; for a
+    # symbolic index declare it real (sympy.Symbol("m", positive=True)) to get this branch
+    if sympy.im(m_rel).is_zero:
         d = sympy.conjugate(d)
     return c, d, m_rel
 
@@ -251,7 +256,8 @@ def T_par(m, theta_i, n_i=1, deg=False):
     c, d, m_rel = _cosines(m, theta_i, n_i=n_i, deg=deg)
     m2 = m_rel * m_rel
     tp = 2 * c * m_rel / (m2 * c + d)
-    return sympy.Abs(d / c * sympy.Abs(tp) ** 2)
+    # Poynting flux into the second medium: Re(conj(m) cos(theta_t)) / cos(theta_i) |t_p|^2
+    return sympy.re(d * sympy.conjugate(m_rel) / m_rel) / c * sympy.Abs(tp) ** 2
 
 
 def T_per(m, theta_i, n_i=1, deg=False):
@@ -272,7 +278,8 @@ def T_per(m, theta_i, n_i=1, deg=False):
     """
     c, d, _ = _cosines(m, theta_i, n_i=n_i, deg=deg)
     ts = 2 * c / (c + d)
-    return sympy.Abs(d / c * sympy.Abs(ts) ** 2)
+    # Poynting flux into the second medium: Re(m cos(theta_t)) / cos(theta_i) |t_s|^2
+    return sympy.re(d) / c * sympy.Abs(ts) ** 2
 
 
 def R_unpolarized(m, theta_i, n_i=1, deg=False):

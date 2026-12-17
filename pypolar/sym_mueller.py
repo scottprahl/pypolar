@@ -45,6 +45,7 @@ Functions to convert::
 
 import sympy
 from pypolar import sym_fresnel
+from pypolar import sym_jones
 
 __all__ = (
     "op_linear_polarizer",
@@ -88,7 +89,7 @@ def op_linear_polarizer(theta):
     C2 = sympy.cos(2 * theta)
     S2 = sympy.sin(2 * theta)
     lp = sympy.Matrix([[1, C2, S2, 0], [C2, C2**2, C2 * S2, 0], [S2, C2 * S2, S2 * S2, 0], [0, 0, 0, 0]])
-    return 0.5 * lp
+    return sympy.Rational(1, 2) * lp
 
 
 def op_retarder(theta, delta):
@@ -315,10 +316,11 @@ def stokes_elliptical(DOP, azimuth, ellipticity):
     Args:
         DOP: degree of polarization                   [-]
         azimuth: orientation of ellipse major-axis [radians]
-        ellipticity: arctan(minor/major)           [radians]
+        ellipticity: ratio of minor to major axes  [-]  (as in mueller.stokes_elliptical)
     """
-    ce = sympy.cos(2 * ellipticity)
-    se = sympy.sin(2 * ellipticity)
+    omega = sympy.atan(ellipticity)
+    ce = sympy.cos(2 * omega)
+    se = sympy.sin(2 * omega)
     ca = sympy.cos(2 * azimuth)
     sa = sympy.sin(2 * azimuth)
     return sympy.Matrix([1, DOP * ce * ca, DOP * ce * sa, DOP * se])
@@ -341,7 +343,9 @@ def ellipse_orientation(S):
     The orientation is the angle between the major semi-axis and the x-axis of
     the polarization ellipse (often represented by psi).
     """
-    return 1 / 2 * sympy.atan2(S[2], S[1])
+    return sympy.Piecewise(
+        (0, sympy.Eq(S[1], 0) & sympy.Eq(S[2], 0)), (sympy.atan2(S[2], S[1]) / 2, True)
+    )
 
 
 def ellipticity_angle(S):
@@ -351,7 +355,7 @@ def ellipticity_angle(S):
     The ellipticity of the polarization ellipse (often
     represented by chi)
     """
-    return 1 / 2 * sympy.asin(S[3] / S[0])
+    return sympy.asin(S[3] / S[0]) / 2
 
 
 def ellipse_axes(S):
@@ -545,13 +549,13 @@ def stokes_to_jones(S):
 
     # the Jones components
     A = sympy.sqrt((1 + Q) / 2)
-    if A == 0:
-        B = 1
-    else:
-        B = (U - sympy.I * V) / (2 * A)
+    B = sympy.Piecewise((1, sympy.Eq(A, 0)), ((U + sympy.I * V) / (2 * A), True))
 
     # put them together in a vector with the amplitude of the polarized part
-    return sympy.sqrt(S[0] * p) * sympy.Matrix([A, B])
+    J = sympy.sqrt(S[0] * p) * sympy.Matrix([A, B])
+    if sym_jones.alternate_sign_convention:
+        return sympy.conjugate(J)
+    return J
 
 
 def mueller_to_jones(M):

@@ -123,7 +123,10 @@ def op_retarder(theta, delta):
     D = sympy.sin(delta / 2) * 2 * sympy.I
     C = sympy.cos(theta)
     S = sympy.sin(theta)
-    return sympy.Matrix([[C * C * P + S * S * Q, C * S * D], [C * S * D, C * C * Q + S * S * P]])
+    retarder = sympy.Matrix([[C * C * P + S * S * Q, C * S * D], [C * S * D, C * C * Q + S * S * P]])
+    if alternate_sign_convention:
+        return sympy.conjugate(retarder)
+    return retarder
 
 
 def op_attenuator(t):
@@ -232,7 +235,7 @@ def field_linear(theta):
 
 def field_right_circular():
     """Jones Vector for right circular polarized light."""
-    J = 1 / sympy.sqrt(2) * sympy.Matrix([1, -sympy.I])
+    J = 1 / sympy.sqrt(2) * sympy.Matrix([1, sympy.I])
     if alternate_sign_convention:
         return sympy.conjugate(J)
     return J
@@ -240,7 +243,7 @@ def field_right_circular():
 
 def field_left_circular():
     """Jones Vector for left circular polarized light."""
-    J = 1 / sympy.sqrt(2) * sympy.Matrix([1, sympy.I])
+    J = 1 / sympy.sqrt(2) * sympy.Matrix([1, -sympy.I])
     if alternate_sign_convention:
         return sympy.conjugate(J)
     return J
@@ -339,9 +342,9 @@ def intensity(J):
 
 
 def phase(J):
-    """Return the phase."""
-    gamma = sympy.arg(J[1]) - sympy.arg(J[0])
-    return gamma
+    """Return the phase angle(E_y) - angle(E_x), in (-pi, pi] (0 if either component is zero)."""
+    product = J[1] * sympy.conjugate(J[0])
+    return sympy.Piecewise((0, sympy.Eq(product, 0)), (sympy.arg(product), True))
 
 
 def ellipse_orientation(J):
@@ -355,8 +358,9 @@ def ellipse_orientation(J):
     delta = phase(J)
     numer = 2 * Ex * Ey * sympy.cos(delta)
     denom = Ex**2 - Ey**2
-    psi = 0.5 * sympy.atan2(numer, denom)
-    return psi
+    return sympy.Piecewise(
+        (0, sympy.Eq(numer, 0) & sympy.Eq(denom, 0)), (sympy.atan2(numer, denom) / 2, True)
+    )
 
 
 def ellipse_azimuth(J):
@@ -365,16 +369,14 @@ def ellipse_azimuth(J):
 
 
 def ellipticity_angle(J):
-    """Return the ellipticity angle of the polarization ellipse."""
-    delta = phase(J)
-    psi = ellipse_orientation(J)
-    chi = 0.5 * sympy.asin(sympy.sin(2 * psi) * sympy.sin(delta))
-    return chi
+    """Return the ellipticity angle chi, with tan(chi) = +/- b/a (positive for right-handed light)."""
+    S = jones_to_stokes(J)
+    return sympy.Piecewise((0, sympy.Eq(S[0], 0)), (sympy.asin(S[3] / S[0]) / 2, True))
 
 
 def _ellipticity_handedness(J):
     """Return handedness sign term proportional to the Stokes S3 component."""
-    return sympy.im(sympy.conjugate(J[0]) * J[1])
+    return jones_to_stokes(J)[3]
 
 
 def ellipse_axes(J):
@@ -434,9 +436,11 @@ def jones_op_to_mueller_op(J):
         sympy.Matrix([[1, 0], [0, 1]]),
         sympy.Matrix([[1, 0], [0, -1]]),
         sympy.Matrix([[0, 1], [1, 0]]),
-        sympy.Matrix([[0, sympy.I], [-sympy.I, 0]]),
+        sympy.Matrix([[0, -sympy.I], [sympy.I, 0]]),
     )
 
+    if alternate_sign_convention:  # Mueller matrices are physical: the same in both conventions
+        J = sympy.conjugate(J)
     J_dagger = sympy.conjugate(J.T)
     M = sympy.Matrix.zeros(4, 4)
     for i in range(4):
@@ -460,8 +464,10 @@ def jones_to_stokes(J):
         sympy.Matrix([[1, 0], [0, 1]]),
         sympy.Matrix([[1, 0], [0, -1]]),
         sympy.Matrix([[0, 1], [1, 0]]),
-        sympy.Matrix([[0, sympy.I], [-sympy.I, 0]]),
+        sympy.Matrix([[0, -sympy.I], [sympy.I, 0]]),
     )
 
+    if alternate_sign_convention:  # Stokes vectors are physical: the same in both conventions
+        E = sympy.conjugate(E)
     E_dagger = sympy.conjugate(E.T)
-    return sympy.Matrix([(E_dagger * s * E)[0] for s in sigma])
+    return sympy.Matrix([sympy.simplify((E_dagger * s * E)[0]) for s in sigma])

@@ -82,8 +82,8 @@ class TestSymJones(unittest.TestCase):
 
         phase_r = sym_jones.phase(sym_jones.field_right_circular())
         phase_l = sym_jones.phase(sym_jones.field_left_circular())
-        self.assertEqual(sympy.simplify(phase_r + sympy.pi / 2), 0)
-        self.assertEqual(sympy.simplify(phase_l - sympy.pi / 2), 0)
+        self.assertEqual(sympy.simplify(phase_r - sympy.pi / 2), 0)
+        self.assertEqual(sympy.simplify(phase_l + sympy.pi / 2), 0)
 
     def test_field_ellipsometry_constructor(self):
         """Ellipsometry constructor should reproduce expected symbolic Jones vectors."""
@@ -244,6 +244,58 @@ class TestSymbolicAlternateConvention(unittest.TestCase):
         J = sym_jones.field_linear(sympy.pi / 6)
         self.assertEqual(sympy.simplify(sym_jones.jones_to_stokes(J.T) - sym_jones.jones_to_stokes(J)),
                          sympy.zeros(4, 1))
+
+
+def _num(x):
+    """Evaluate a sympy matrix or expression as a complex numpy array."""
+    return np.array(sympy.N(sympy.Matrix(x) if hasattr(x, "shape") else x), dtype=complex).squeeze()
+
+
+class TestNumericParity(unittest.TestCase):
+    """sym_jones gives the same numbers as jones, in both sign conventions."""
+
+    def tearDown(self):
+        """Restore the default convention in both modules."""
+        jones.use_alternate_convention(False)
+        sym_jones.use_alternate_convention(False)
+
+    def test_parity_in_both_conventions(self):
+        """Fields, operators, Stokes and Mueller conversions match the numeric module."""
+        for alt in (False, True):
+            jones.use_alternate_convention(alt)
+            sym_jones.use_alternate_convention(alt)
+            for name in ("field_right_circular", "field_left_circular"):
+                np.testing.assert_allclose(_num(getattr(sym_jones, name)()), getattr(jones, name)(), atol=1e-12)
+            for args in ((0.3, 0.7), (1.2, np.pi / 2)):
+                np.testing.assert_allclose(_num(sym_jones.op_retarder(*args)), jones.op_retarder(*args), atol=1e-12)
+            J = jones.op_quarter_wave_plate(np.pi / 4)
+            sJ = sym_jones.op_quarter_wave_plate(sympy.pi / 4)
+            np.testing.assert_allclose(
+                _num(sym_jones.jones_op_to_mueller_op(sJ)).real, jones.jones_op_to_mueller_op(J), atol=1e-12
+            )
+            for E, sE in (
+                (jones.field_right_circular(), sym_jones.field_right_circular()),
+                (jones.field_elliptical(0.3, 0.2), sym_jones.field_elliptical(0.3, 0.2)),
+            ):
+                got = _num(sym_jones.jones_to_stokes(sE)).real
+                np.testing.assert_allclose(got, jones.jones_to_stokes(E), atol=1e-12)
+            # a quarter-wave plate at 45 degrees makes horizontal light right circular
+            S = sym_jones.jones_to_stokes(sJ * sym_jones.field_horizontal())
+            np.testing.assert_allclose(_num(S), [1, 0, 0, 1], atol=1e-12)
+
+    def test_ellipse_helpers_match_numeric(self):
+        """Ellipticity angle, orientation and phase agree, including circular and zero components."""
+        for E in (np.array([0.3, 0.9 * np.exp(-0.4j)]), np.array([1, 2j]) / np.sqrt(5), jones.field_left_circular()):
+            sE = sympy.Matrix(E)
+            self.assertAlmostEqual(float(sympy.N(sym_jones.ellipticity_angle(sE))), jones.ellipticity_angle(E))
+        for E in (np.array([0.3, 0.9 * np.exp(-0.4j)]), np.array([1, 0.5j])):  # orientation is undefined for circular
+            got = float(sympy.N(sym_jones.ellipse_orientation(sympy.Matrix(E))))
+            self.assertAlmostEqual(got, jones.ellipse_azimuth(E))
+        self.assertEqual(sym_jones.ellipse_orientation(sym_jones.field_right_circular()), 0)
+        sE = sympy.Matrix([sympy.exp(-3 * sympy.I), sympy.exp(3 * sympy.I)])
+        self.assertAlmostEqual(float(sympy.N(sym_jones.phase(sE))), jones.phase(np.exp([-3j, 3j])))
+        self.assertEqual(sym_jones.phase(sympy.Matrix([0, 1])), 0)
+        self.assertNotIn("nan", sym_jones.interpret(sym_jones.field_right_circular()))
 
 
 if __name__ == "__main__":

@@ -135,8 +135,6 @@ def op_retarder(theta, delta):
         theta: rotation angle between fast - axis and the horizontal plane [radians]
         delta: phase delay introduced between fast and slow - axes         [radians]
     """
-    if alternate_sign_convention:
-        theta *= -1
     P = np.exp(+delta / 2 * 1j)
     Q = np.exp(-delta / 2 * 1j)
     D = np.sin(delta / 2) * 2j
@@ -358,7 +356,7 @@ def interpret(J):
         J: Jones vector with two complex entries.
 
     Examples:
-        interpret([1, -1j]) -> "Right circular polarization"
+        interpret([1, 1j]) -> "Right circular polarization"
 
         interpret([0.5, 0.5]) -> "Linear polarization at 45.000000 degrees CCW from x-axis"
 
@@ -666,6 +664,8 @@ def _jones_to_stokes(J):
     Returns:
         Stokes vector
     """
+    if alternate_sign_convention:  # Stokes vectors are physical: the same in both conventions
+        J = np.conjugate(J)
     Ex = abs(J[0])
     Ey = abs(J[1])
     phi = phase(J)

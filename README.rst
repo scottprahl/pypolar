@@ -268,9 +268,7 @@ Mueller Matrix Example
     F = mueller.op_linear_polarizer(-np.pi/4)
     F @ E @ D @ C @ B @ A
 
-produces:
-
-.. code-block:: python
+produces::
 
     array([0., 0., 0., 0.])
 

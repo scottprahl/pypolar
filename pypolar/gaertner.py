@@ -59,15 +59,12 @@ def connect_to_ellipsometer(usb_serial_port_id):
     # 38400 is the fastest baud rate that works
     baud_rate = 38400
 
-    if not os.path.exists(usb_serial_port_id):
-        print(f"ERROR: serial port '{usb_serial_port_id}' is disconnected")
-        return None
-
+    # no os.path.exists() check: Windows ports such as "COM3" are not paths
     try:
         conn = serial.Serial(usb_serial_port_id, baud_rate, timeout=2)
 
     except serial.serialutil.SerialException:
-        print("Error: No serial connection to Arduino established!")
+        print(f"Error: No serial connection to Arduino established on '{usb_serial_port_id}'!")
         print("       Correct the serial port id above")
         print("       Use current_serial_ports() to find possible names")
         return None
@@ -87,35 +84,51 @@ def get_reflectance(conn):
     it will send 144=72 * 2 bytes back.
 
     Returns:
-        an array of 72 integers
+        an array of 72 integers (all zero if the read failed)
     """
-    N = 72
+    y = _read_revolution(conn)
+    if y is None:
+        return np.zeros(72, dtype=np.int64)
+    return y
+
+
+def _read_revolution(conn, N=72):
+    """Read one revolution of N readings, or return None after a short read."""
+    conn.reset_input_buffer()  # discard stale bytes left by an earlier short read
     conn.write(b"1")  # trigger the Arduino
     a = bytearray(conn.read(2 * N))  # read 144 bytes
 
-    if len(a) != 144:
-        print(f"Bad number of bytes read ({len(a)} != 144)")
+    if len(a) != 2 * N:
+        print(f"Bad number of bytes read ({len(a)} != {2 * N})")
         print("Make sure ellipsometer is rotating!")
-        return np.zeros(72, dtype=np.int64)
+        return None
 
-    # assume Arduino and host have same endianness.  Reassemble as 16 ints
-    y = [(a[2 * i] << 8) + a[2 * i + 1] for i in range(N)]
-    return np.array(y)
+    # the Arduino sends each 16-bit reading high byte first
+    return np.array([(a[2 * i] << 8) + a[2 * i + 1] for i in range(N)], dtype=np.int64)
 
 
 def avg_reflectance(conn, num_samples=10):
     """
-    Collect multiple samples and return the sum of all of them.
+    Collect several revolutions and return their average.
+
+    Failed reads are skipped (and retried) rather than averaged in as zeros.
 
     Returns:
         an array of 72 integers
     """
-    total = get_reflectance(conn)
+    total = np.zeros(72, dtype=np.int64)
+    good = 0
+    for _attempt in range(2 * num_samples):
+        y = _read_revolution(conn)
+        if y is not None:
+            total += y
+            good += 1
+            if good == num_samples:
+                break
 
-    for _i in range(1, num_samples):
-        total += get_reflectance(conn)
-
-    return total // num_samples
+    if good == 0:
+        raise RuntimeError("no complete revolution could be read from the ellipsometer")
+    return total // good
 
 
 def save_data_with_time_stamp(signal):
@@ -176,6 +189,8 @@ def read_data_with_name(filename):
         print(f"ERROR: file '{filename}' does not exist")
         return None
 
-    signal = np.genfromtxt(filename, delimiter=", ")
-    signal = np.delete(signal, -1, 0)  # drop the last NaN value
-    return signal
+    # files hold "v1, v2, ..., v72, " (savetxt with newline=", "); a trailing
+    # separator and any newlines are tolerated
+    with open(filename, encoding="utf-8") as f:
+        fields = f.read().replace("\n", ",").split(",")
+    return np.array([float(x) for x in fields if x.strip()])

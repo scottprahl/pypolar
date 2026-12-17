@@ -354,10 +354,32 @@ class TestAlternateConvention(unittest.TestCase):
             jones.use_alternate_convention(True)
 
     def test_retarder_is_conjugated(self):
-        """op_retarder(theta, delta) becomes the conjugate of the default op_retarder(-theta, delta)."""
+        """op_retarder is the conjugate of the default one and has the same Mueller matrix."""
         theta, delta = 0.3, 0.7
-        want = np.conjugate(self._default(jones.op_retarder, -theta, delta))
+        want = np.conjugate(self._default(jones.op_retarder, theta, delta))
         np.testing.assert_allclose(jones.op_retarder(theta, delta), want)
+        np.testing.assert_allclose(
+            jones.jones_op_to_mueller_op(jones.op_retarder(theta, delta)), mueller.op_retarder(theta, delta), atol=1e-12
+        )
+
+    def test_retarder_does_not_modify_input(self):
+        """An array of angles passed in is left unchanged."""
+        theta = np.array([0.3, 0.5])
+        jones.op_retarder(theta, 0.7)
+        np.testing.assert_array_equal(theta, [0.3, 0.5])
+
+    def test_stokes_vectors_are_convention_independent(self):
+        """Physical Stokes vectors, and S(J E) = M(J) S(E), do not depend on the convention."""
+        np.testing.assert_allclose(jones.jones_to_stokes(jones.field_right_circular()), [1, 0, 0, 1], atol=1e-12)
+        qwp_on_h = jones.op_quarter_wave_plate(np.pi / 4) @ jones.field_horizontal()
+        np.testing.assert_allclose(jones.jones_to_stokes(qwp_on_h), [1, 0, 0, 1], atol=1e-12)
+        E = jones.field_elliptical(0.2, 0.3)
+        J = jones.op_retarder(0.4, 0.9) @ jones.op_linear_polarizer(0.1)
+        np.testing.assert_allclose(
+            jones.jones_to_stokes(J @ E), jones.jones_op_to_mueller_op(J) @ jones.jones_to_stokes(E), atol=1e-12
+        )
+        S = np.array([1, 0, 0.6, 0.8])
+        np.testing.assert_allclose(jones.jones_to_stokes(mueller.stokes_to_jones(S)), S, atol=1e-12)
 
     def test_field_ellipsometry_is_conjugated(self):
         """field_ellipsometry returns the conjugate of the default field."""

@@ -452,3 +452,20 @@ class TestPoincareHelpers(unittest.TestCase):
         labels = [t.get_text() for t in ax.texts if "°" in t.get_text()]
         self.assertEqual(len(labels), 4)
         self.assertFalse(any("Â" in label for label in labels))
+
+    def test_ex_ey_psi_matches_amplitude_ratio_angle(self):
+        """The psi printed in the Ex/Ey panel is the ellipsometric psi, tan(psi) = Ey0 / Ex0."""
+        J = np.array([np.cos(np.radians(30)), np.sin(np.radians(30))])
+        _, ax = plt.subplots()
+        visualization.draw_ellipse_Ex_Ey(J, ax)
+        psi = np.degrees(jones.amplitude_ratio_angle(J))
+        self.assertTrue(any(f"$\\psi$={psi:.2f}°" in t.get_text() for t in ax.texts))
+
+    def test_animation_has_no_repeated_frame(self):
+        """Frames span one period without repeating the first state at the end."""
+        ani = visualization.draw_jones_animated(jones.field_right_circular(), nframes=8)
+        frames = list(ani.new_frame_seq())
+        self.assertEqual(len(frames), 8)
+        self.assertAlmostEqual(frames[1] - frames[0], -2 * np.pi / 8)
+        self.assertGreater(frames[-1], -2 * np.pi + 1e-9)
+        ani._draw_was_started = True  # silence "deleted without rendering" on garbage collection

@@ -11,6 +11,16 @@ Changelog
 * fix swapped polarizer/analyzer values in zone 2/4 null-angle error messages.
 * remove unused `rotating_analyzer_signal_from_rho_old()` and `rho_from_rotating_analyzer_data_old()`.
 * require matplotlib >= 3.3.
+* fix `mueller.stokes_ellipsometry()` using 2*Delta instead of Delta.
+* fix `T_par()`/`T_per()` (numeric and symbolic) exceeding 1 for total internal reflection and absorbing media; R + T = 1 now holds everywhere.
+* fix alternate sign convention: `jones.op_retarder()` no longer also negates the angle (or mutates array input), and `jones_to_stokes()` returns the same physical Stokes vector in both conventions.
+* fix psi in the Ex/Ey ellipse panel (showed 90° - psi), label the ellipticity angle as chi, and remove the repeated last frame of `draw_jones_animated()`.
+* fix sym_jones circular handedness: `field_right_circular()`, `jones_to_stokes()`, `jones_op_to_mueller_op()` and `sym_mueller.stokes_to_jones()` disagreed with jones.py and with sym_jones's own operators.
+* sym_jones and sym_mueller now follow `use_alternate_convention()` in operators and conversions, like the numeric modules.
+* fix `sym_jones.ellipticity_angle()` (wrong formula), NaN orientation for circular light, and unwrapped `sym_jones.phase()`.
+* `sym_mueller.stokes_elliptical()` third argument is now the axis ratio b/a, matching `mueller.stokes_elliptical()`.
+* sym_fresnel conjugates indices with positive imaginary part and handles real symbolic indices like numbers.
+* fix gaertner: data files lost their last value on read-back, `avg_reflectance()` averaged failed reads in as zeros, stale serial bytes are now flushed, and Windows COM ports are accepted.
 * fix garbled degree signs ("Â°") in ellipse and field plot annotations.
 * use f-strings for all printed and reported text, including notebooks; enforced by pylint C0209 and ruff UP031/UP032.
 * lint all Python in the repository: ruff now covers ``docs/`` and the notebooks, pylint covers ``docs/*.py``.

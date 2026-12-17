@@ -250,7 +250,7 @@ def stokes_vertical():
 
 
 def stokes_unpolarized():
-    """Stokes vector for vertical polarized light."""
+    """Stokes vector for unpolarized light."""
     return np.array([1, 0, 0, 0])
 
 
@@ -291,8 +291,8 @@ def stokes_ellipsometry(tanpsi, Delta):
     psi = np.arctan(tanpsi)
     cp = np.cos(2 * psi)
     sp = np.sin(2 * psi)
-    cd = np.cos(2 * Delta)
-    sd = np.sin(2 * Delta)
+    cd = np.cos(Delta)
+    sd = np.sin(Delta)
     if np.isscalar(tanpsi) and np.isscalar(Delta):
         return np.array([1, -cp, sp * cd, -sp * sd])
 

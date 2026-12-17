@@ -257,5 +257,27 @@ class TestDegrees(unittest.TestCase):
         self.assertAlmostEqual(complex(sp.N(got)), m)
 
 
+class TestIndexConvention(unittest.TestCase):
+    """sym_fresnel follows fresnel's refractive-index conventions."""
+
+    def test_positive_imaginary_index_is_conjugated(self):
+        """An index of 1.5 + 0.2j is treated as 1.5 - 0.2j, as in the numeric module."""
+        got = complex(sp.N(sym_fresnel.r_par_amplitude(1.5 + 0.2 * sp.I, 0.6)))
+        self.assertAlmostEqual(got, fresnel.r_par_amplitude(1.5 + 0.2j, 0.6))
+
+    def test_real_symbol_branch_beyond_critical_angle(self):
+        """A real symbolic index gives the same evanescent branch as a number."""
+        m = sp.Symbol("m", positive=True)
+        got = complex(sp.N(sym_fresnel.r_per_amplitude(m, 1.2).subs(m, sp.Rational(2, 3))))
+        self.assertAlmostEqual(got, fresnel.r_per_amplitude(2 / 3, 1.2))
+
+    def test_r_plus_t_is_one(self):
+        """Energy is conserved, including total internal reflection and absorbing media."""
+        for m in (sp.Rational(3, 2), sp.Rational(2, 3), 1.5 - 2 * sp.I):
+            for th in (0.3, 1.0):
+                for R, T in ((sym_fresnel.R_par, sym_fresnel.T_par), (sym_fresnel.R_per, sym_fresnel.T_per)):
+                    self.assertAlmostEqual(complex(sp.N(R(m, th) + T(m, th))), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

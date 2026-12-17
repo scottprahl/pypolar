@@ -278,5 +278,17 @@ class TestInterpretEdgeCases(unittest.TestCase):
         self.assertNotIn("WARNING", zero.split("Basic")[1].split("\n")[1])
 
 
+class TestStokesEllipsometry(unittest.TestCase):
+    """stokes_ellipsometry agrees with the Stokes vector of field_ellipsometry."""
+
+    def test_matches_jones(self):
+        """Same state built two ways, scalar and array input."""
+        for tanpsi, Delta in ((0.5, 0.3), (2.0, -1.2), (1.0, 2.5)):
+            S = jones.jones_to_stokes(jones.field_ellipsometry(tanpsi, Delta))
+            np.testing.assert_allclose(mueller.stokes_ellipsometry(tanpsi, Delta), S / S[0], atol=1e-12)
+        got = mueller.stokes_ellipsometry(np.array([0.5, 2.0]), np.array([0.3, -1.2]))
+        np.testing.assert_allclose(got[1], mueller.stokes_ellipsometry(2.0, -1.2), atol=1e-12)
+
+
 if __name__ == "__main__":
     unittest.main()

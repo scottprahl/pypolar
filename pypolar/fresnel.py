@@ -346,7 +346,8 @@ def T_par(m, theta_i, n_i=1, deg=False):
     """
     c, d, m_rel = _cosines(m, theta_i, n_i, deg)
     tp = 2 * c * m_rel / (m_rel**2 * c + d)
-    return np.abs(d / c * np.abs(tp) ** 2)
+    # Poynting flux into the second medium: Re(conj(m) cos(theta_t)) / cos(theta_i) |t_p|^2
+    return np.real(d * np.conjugate(m_rel) / m_rel) / c * np.abs(tp) ** 2
 
 
 def T_per(m, theta_i, n_i=1, deg=False):
@@ -373,7 +374,8 @@ def T_per(m, theta_i, n_i=1, deg=False):
     """
     c, d, _ = _cosines(m, theta_i, n_i, deg)
     ts = 2 * c / (c + d)
-    return np.abs(d / c * np.abs(ts) ** 2)
+    # Poynting flux into the second medium: Re(m cos(theta_t)) / cos(theta_i) |t_s|^2
+    return np.real(d) / c * np.abs(ts) ** 2
 
 
 def R_unpolarized(m, theta_i, n_i=1, deg=False):

@@ -7,6 +7,7 @@ from contextlib import redirect_stdout
 import numpy as np
 import sympy
 from pypolar import jones
+from pypolar import sym_jones
 from pypolar import sym_mueller
 
 
@@ -142,7 +143,7 @@ class TestSymMuellerConversions(unittest.TestCase):
         self.assertEqual(sympy.simplify(V), sympy.Matrix([0, 1]))
 
         R = sym_mueller.stokes_to_jones(sym_mueller.stokes_right_circular())
-        self.assertEqual(sympy.simplify(R), sympy.Matrix([sympy.sqrt(2) / 2, -sympy.I * sympy.sqrt(2) / 2]))
+        self.assertEqual(sympy.simplify(R), sympy.Matrix([sympy.sqrt(2) / 2, sympy.I * sympy.sqrt(2) / 2]))
 
         U = sym_mueller.stokes_to_jones(sym_mueller.stokes_unpolarized())
         self.assertEqual(sympy.simplify(U), sympy.Matrix([0, 0]))
@@ -233,6 +234,44 @@ class TestSymbolicInterpretEdgeCases(unittest.TestCase):
         self.assertIn("Diattenuation > 1", self._interpret(D))
         self.assertIn("Polarizance > 1", self._interpret(D.T))
         self.assertNotIn("M[0,0] is zero while", self._interpret(sympy.zeros(4, 4)))
+
+
+class TestSymMuellerParity(unittest.TestCase):
+    """sym_mueller gives the same numbers as mueller."""
+
+    def test_stokes_to_jones_matches_numeric(self):
+        """Partially polarized elliptical light converts the same way."""
+        from pypolar import mueller  # pylint: disable=import-outside-toplevel
+
+        S = [1, 0.2, 0.3, 0.4]
+        got = np.array(sympy.N(sym_mueller.stokes_to_jones(sympy.Matrix(S))), dtype=complex).squeeze()
+        np.testing.assert_allclose(got, mueller.stokes_to_jones(np.array(S)), atol=1e-12)
+
+    def test_stokes_to_jones_alternate_convention(self):
+        """In the alternate convention the Jones vector is conjugated, as in mueller.stokes_to_jones."""
+        sym_jones.use_alternate_convention(True)
+        try:
+            R = sym_mueller.stokes_to_jones(sym_mueller.stokes_right_circular())
+            self.assertEqual(sympy.simplify(R - sym_jones.field_right_circular()), sympy.zeros(2, 1))
+        finally:
+            sym_jones.use_alternate_convention(False)
+
+    def test_stokes_to_jones_with_symbol(self):
+        """Substituting Q = -1 afterwards still gives vertical light."""
+        Q = sympy.Symbol("Q", real=True)
+        J = sym_mueller.stokes_to_jones(sympy.Matrix([1, Q, 0, 0])).subs(Q, -1)
+        self.assertEqual(sympy.simplify(J), sympy.Matrix([0, 1]))
+
+    def test_stokes_elliptical_takes_axis_ratio(self):
+        """The third argument is b/a, as in mueller.stokes_elliptical."""
+        from pypolar import mueller  # pylint: disable=import-outside-toplevel
+
+        got = np.array(sympy.N(sym_mueller.stokes_elliptical(0.7, 0.3, 0.2)), dtype=float).squeeze()
+        np.testing.assert_allclose(got, mueller.stokes_elliptical(0.7, 0.3, 0.2), atol=1e-12)
+
+    def test_circular_orientation_is_zero(self):
+        """Orientation of circular light is reported as 0, not NaN."""
+        self.assertEqual(sym_mueller.ellipse_orientation(sym_mueller.stokes_right_circular()), 0)
 
 
 if __name__ == "__main__":

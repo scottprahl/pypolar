@@ -41,9 +41,9 @@ __all__ = (
 def current_serial_ports():
     """Return a string listing all current serial port names."""
     ports = list(serial.tools.list_ports.comports())
-    s = "%35s  %s\n" % ("portname", "info")
+    s = f"{'portname':>35}  info\n"
     for p in ports:
-        s += "%35s  %s\n" % (p[0], p[1])
+        s += f"{p[0]:>35}  {p[1]}\n"
     return s
 
 
@@ -60,7 +60,7 @@ def connect_to_ellipsometer(usb_serial_port_id):
     baud_rate = 38400
 
     if not os.path.exists(usb_serial_port_id):
-        print("ERROR: serial port '%s' is disconnected" % usb_serial_port_id)
+        print(f"ERROR: serial port '{usb_serial_port_id}' is disconnected")
         return None
 
     try:
@@ -69,7 +69,7 @@ def connect_to_ellipsometer(usb_serial_port_id):
     except serial.serialutil.SerialException:
         print("Error: No serial connection to Arduino established!")
         print("       Correct the serial port id above")
-        print("       Use list_serial_ports() to find possible names")
+        print("       Use current_serial_ports() to find possible names")
         return None
 
     time.sleep(2)  # wait for connection to stablize
@@ -94,7 +94,7 @@ def get_reflectance(conn):
     a = bytearray(conn.read(2 * N))  # read 144 bytes
 
     if len(a) != 144:
-        print("Bad number of bytes read (%d != 144)" % len(a))
+        print(f"Bad number of bytes read ({len(a)} != 144)")
         print("Make sure ellipsometer is rotating!")
         return np.zeros(72, dtype=np.int64)
 
@@ -132,7 +132,7 @@ def save_data_with_time_stamp(signal):
     t = time.localtime()
     time_stamp_name = time.strftime("lab3-%Y-%m-%d-%H-%M-%S.txt", t)
     np.savetxt(time_stamp_name, signal, fmt="%0.f", newline=", ")
-    print("saved data to file named '%s'" % time_stamp_name)
+    print(f"saved data to file named '{time_stamp_name}'")
     return time_stamp_name
 
 
@@ -151,17 +151,17 @@ def save_data_with_name(signal, basename, theta_i, P, QWP=False):
     Returns:
         filename of the file created
     """
-    II = np.degrees(theta_i)
-    PP = np.degrees(P)
+    II = float(np.degrees(theta_i))
+    PP = float(np.degrees(P))
 
     t = time.localtime()
     time_stamp_name = time.strftime("%Y-%m-%d-%H-%M-%S.txt", t)
 
-    filename = "%s, I=%.1f°, P=%.1f°, QWP=%r, " % (basename, II, PP, QWP)
+    filename = f"{basename}, I={II:.1f}°, P={PP:.1f}°, QWP={QWP!r}, "
     filename = filename + time_stamp_name
     np.savetxt(filename, signal, fmt="%0.f", newline=", ")
 
-    print("saved data to file named '%s'" % filename)
+    print(f"saved data to file named '{filename}'")
     return filename
 
 
@@ -173,7 +173,7 @@ def read_data_with_name(filename):
     The data is read and returned in a 72 element array.
     """
     if not os.path.isfile(filename):
-        print("ERROR: file '%s' does not exist" % filename)
+        print(f"ERROR: file '{filename}' does not exist")
         return None
 
     signal = np.genfromtxt(filename, delimiter=", ")

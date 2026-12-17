@@ -310,7 +310,7 @@ def draw_ellipse_axes(J, ax, **kwargs):
     ax.plot([0, dx], [0, dy], "r", **kwargs)
     ax.text(dx / 2, dy / 2, "  a", color="red")
     ax.text(dx / 5, dy / 10, r"$\alpha$", va="center", ha="center")
-    s = r"a=%.2f, b=%.2f, $\alpha$=%.2fÂ°" % (a, b, np.degrees(alpha))
+    s = rf"a={a:.2f}, b={b:.2f}, $\alpha$={float(np.degrees(alpha)):.2f}°"
     ax.text(0, -1.15 * the_max, s, ha="center")
 
     # semi-minor diameter
@@ -319,8 +319,8 @@ def draw_ellipse_axes(J, ax, **kwargs):
     dy = b * np.sin(alpha)
     ax.plot([0, dx], [0, dy], "g", **kwargs)
     ax.text(dx / 2, dy / 2, "  b", color="green")
-    s = r"b / a=%.2f, " % (b / a)
-    s += r"$\tan^{-1}(b / a)$=%.2fÂ°" % np.degrees(pypolar.jones.ellipticity_angle(J))
+    s = f"b / a={b / a:.2f}, "
+    s += rf"$\tan^{{-1}}(b / a)$={float(np.degrees(pypolar.jones.ellipticity_angle(J))):.2f}°"
     ax.text(0, -1.30 * the_max, s, ha="center")
 
     # draw x and y axes
@@ -365,11 +365,11 @@ def draw_ellipse_Ex_Ey(J, ax, **kwargs):
     ax.set_xticks([])
     ax.set_yticks([])
     psi = np.degrees(np.arctan2(Ex0, Ey0))
-    s = r"$E_{0x}$=%.2f, $E_{0y}$=%.2f, $\psi$=%.2fÂ°" % (Ex0, Ey0, psi)
+    s = rf"$E_{{0x}}$={Ex0:.2f}, $E_{{0y}}$={Ey0:.2f}, $\psi$={float(psi):.2f}°"
     ax.text(0, -1.15 * the_max, s, ha="center")
-    s = r"$\phi_x$=%.2fÂ°, " % np.degrees(phix)
-    s += r"$\phi_y$=%.2fÂ°, " % np.degrees(phiy)
-    s += r"$\phi_y-\phi_x$=%.2fÂ°" % np.degrees(phiy - phix)
+    s = rf"$\phi_x$={float(np.degrees(phix)):.2f}°, "
+    s += rf"$\phi_y$={float(np.degrees(phiy)):.2f}°, "
+    s += rf"$\phi_y-\phi_x$={float(np.degrees(phiy - phix)):.2f}°"
     ax.text(0, -1.30 * the_max, s, ha="center")
 
 

@@ -11,6 +11,11 @@ Changelog
 * fix swapped polarizer/analyzer values in zone 2/4 null-angle error messages.
 * remove unused `rotating_analyzer_signal_from_rho_old()` and `rho_from_rotating_analyzer_data_old()`.
 * require matplotlib >= 3.3.
+* fix garbled degree signs ("Â°") in ellipse and field plot annotations.
+* use f-strings for all printed and reported text, including notebooks; enforced by pylint C0209 and ruff UP031/UP032.
+* lint all Python in the repository: ruff now covers ``docs/`` and the notebooks, pylint covers ``docs/*.py``.
+* seed the simulated noise in the ellipsometry notebooks so their output is reproducible.
+* fix "Wrong shape" messages in `jones_to_stokes()`/`stokes_to_jones()` that showed swapped dimensions.
 * add `tests/test_ellipsometry.py`; unit-test coverage is now 100%.
 * drop Python 3.10, add Python 3.15.
 * add physverify physics checks (`make physverify`, local only).

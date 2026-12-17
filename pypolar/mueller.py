@@ -446,7 +446,7 @@ def stokes_to_jones(S):
 
     n, m = S.shape
     if m != 4:
-        print("Wrong shape ... should be %dx4 not %dx%d" % (m, n, m))
+        print(f"Wrong shape ... should be {n}x4 not {n}x{m}")
         return None
 
     J = np.empty(shape=(n, 2), dtype=np.ndarray)
@@ -525,9 +525,9 @@ def _interpret_mueller_matrix(M):
         D = np.linalg.norm(MM[0, 1:]) / abs(M00)
         P = np.linalg.norm(MM[1:, 0]) / abs(M00)
         if D > 1 + 1e-9:
-            warnings.append("Diattenuation > 1 (||row0[1:]|| / |M00| = %.3f)" % D)
+            warnings.append(f"Diattenuation > 1 (||row0[1:]|| / |M00| = {D:.3f})")
         if P > 1 + 1e-9:
-            warnings.append("Polarizance > 1 (||col0[1:]|| / |M00| = %.3f)" % P)
+            warnings.append(f"Polarizance > 1 (||col0[1:]|| / |M00| = {P:.3f})")
 
     test_states = {
         "unpolarized": np.array([1.0, 0.0, 0.0, 0.0]),
@@ -547,12 +547,12 @@ def _interpret_mueller_matrix(M):
             violating_states.append(name)
 
     if violating_states:
-        warnings.append("maps valid test states to unphysical outputs (%s)" % ", ".join(violating_states))
+        warnings.append(f"maps valid test states to unphysical outputs ({', '.join(violating_states)})")
 
     if warnings:
         lines.append("WARNING: matrix is not physically admissible under these checks:")
         for warning in warnings:
-            lines.append("  - %s" % warning)
+            lines.append(f"  - {warning}")
     else:
         lines.append("No violations found in necessary checks.")
         lines.append("Note: this is not a complete physical-realizability proof.")
@@ -577,7 +577,7 @@ def interpret(S):
     """
     arr, error = _to_real_array(S)
     if error is not None:
-        message = "Malformed input: %s" % error
+        message = f"Malformed input: {error}"
         return message
 
     if arr.shape == (4, 4):
@@ -586,14 +586,14 @@ def interpret(S):
     if arr.shape != (4,):
         message = (
             "Malformed input: expected a Stokes vector with shape (4,) "
-            "or a Mueller matrix with shape (4, 4), got shape %s" % (arr.shape,)
+            f"or a Mueller matrix with shape (4, 4), got shape {arr.shape}"
         )
         return message
 
     S0, S1, S2, S3 = arr
     pnorm = np.sqrt(S1**2 + S2**2 + S3**2)
     if S0 < -1e-12:
-        message = "Physically impossible Stokes vector: intensity I must be >= 0, got I = %.6g" % S0
+        message = f"Physically impossible Stokes vector: intensity I must be >= 0, got I = {S0:.6g}"
         return message
     zero_intensity = abs(S0) <= 1e-12
     nonzero_polarization = pnorm > 1e-12
@@ -601,7 +601,7 @@ def interpret(S):
         message = "Physically impossible Stokes vector: non-zero polarization components with zero intensity"
         return message
     if pnorm > S0 + 1e-9:
-        message = "Physically impossible Stokes vector: sqrt(Q^2+U^2+V^2) = %.6g exceeds I = %.6g" % (pnorm, S0)
+        message = f"Physically impossible Stokes vector: sqrt(Q^2+U^2+V^2) = {pnorm:.6g} exceeds I = {S0:.6g}"
         return message
 
     dop = _degree_of_polarization(np.array([S0, S1, S2, S3]))
@@ -609,11 +609,11 @@ def interpret(S):
     eps = 1e-12
 
     lines = [
-        "I = %.3f" % S0,
-        "Q = %.3f" % S1,
-        "U = %.3f" % S2,
-        "V = %.3f" % S3,
-        "Degree of polarization = %.3f" % dop,
+        f"I = {S0:.3f}",
+        f"Q = {S1:.3f}",
+        f"U = {S2:.3f}",
+        f"V = {S3:.3f}",
+        f"Degree of polarization = {dop:.3f}",
     ]
 
     if abs(S0) < eps:
@@ -625,8 +625,8 @@ def interpret(S):
         unpolarized_intensity = S0 - polarized_intensity
         if dop < 1 - eps:
             lines.append(
-                "Partially polarized: polarized intensity = %.3f, unpolarized intensity = %.3f"
-                % (polarized_intensity, unpolarized_intensity)
+                f"Partially polarized: polarized intensity = {polarized_intensity:.3f}, "
+                f"unpolarized intensity = {unpolarized_intensity:.3f}"
             )
         else:
             lines.append("Fully polarized light")
@@ -648,14 +648,14 @@ def interpret(S):
             else:
                 lines.append("Left circular polarization")
         elif abs(chi) < 1e-6:
-            lines.append("Linear polarization at %.1f degrees CCW from x-axis" % psi_deg)
+            lines.append(f"Linear polarization at {psi_deg:.1f} degrees CCW from x-axis")
         else:
             if chi >= 0:
                 lines.append("Right elliptical polarization")
             else:
                 lines.append("Left elliptical polarization")
-            lines.append("    azimuth = %.1f degrees CCW from x-axis" % psi_deg)
-            lines.append("    ellipticity angle = %.1f degrees" % chi_deg)
-            lines.append("    ellipticity (b/a) = %.3f" % ell)
+            lines.append(f"    azimuth = {psi_deg:.1f} degrees CCW from x-axis")
+            lines.append(f"    ellipticity angle = {chi_deg:.1f} degrees")
+            lines.append(f"    ellipticity (b/a) = {ell:.3f}")
 
     return "\n".join(lines)

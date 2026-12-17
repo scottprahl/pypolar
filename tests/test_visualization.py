@@ -442,3 +442,13 @@ class TestPoincareHelpers(unittest.TestCase):
         """A caller-supplied alpha is used for the axes."""
         _, _, artists = visualization.draw_empty_sphere(alpha=0.2)
         self.assertAlmostEqual(artists["lines"][-1].get_alpha(), 0.2)
+
+    def test_degree_labels_are_not_mojibake(self):
+        """Annotation strings use a real degree sign, not a mis-decoded one."""
+        J = jones.field_elliptical(0.3, 0.2)
+        _, ax = plt.subplots()
+        visualization.draw_ellipse_axes(J, ax)
+        visualization.draw_ellipse_Ex_Ey(J, ax)
+        labels = [t.get_text() for t in ax.texts if "°" in t.get_text()]
+        self.assertEqual(len(labels), 4)
+        self.assertFalse(any("Â" in label for label in labels))

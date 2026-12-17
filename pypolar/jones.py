@@ -409,16 +409,16 @@ def interpret(J):
 
     def add_ellipticity_metrics(text):
         """Append ellipticity metrics with correct units."""
-        text += "    ellipticity angle = %.1f°\n" % ell_angle
-        text += "    ellipticity (b/a) = %.3f" % ell
+        text += f"    ellipticity angle = {ell_angle:.1f}°\n"
+        text += f"    ellipticity (b/a) = {ell:.3f}"
         return text
 
-    s = "Intensity is %.3f\n" % inten
-    s += "Phase is %.1f°\n" % phaze
+    s = f"Intensity is {inten:.3f}\n"
+    s += f"Phase is {phaze:.1f}°\n"
 
     if abs(ell_angle_rad) < eps:
         ang = np.arctan2(mag2, mag1) * 180 / np.pi
-        return s + "Linear polarization at %f degrees CCW from x - axis" % ang
+        return s + f"Linear polarization at {ang:f} degrees CCW from x - axis"
 
     if abs(abs(ell_angle_rad) - np.pi / 4) < eps:
         if ell_angle_rad < 0:
@@ -433,10 +433,10 @@ def interpret(J):
         non_rotated = abs(delta - np.pi / 2) < eps
 
     if non_rotated:
-        s += "%s elliptical polarization, non - rotated\n" % hand
+        s += f"{hand} elliptical polarization, non - rotated\n"
     else:
-        s += "%s elliptical polarization\n" % hand
-        s += "    rotated %.1f° respect to the axes\n" % azi
+        s += f"{hand} elliptical polarization\n"
+        s += f"    rotated {azi:.1f}° respect to the axes\n"
 
     return add_ellipticity_metrics(s)
 
@@ -691,7 +691,7 @@ def jones_to_stokes(J):
 
     n, m = J.shape
     if m != 2:
-        print("Wrong shape ... should be %dx2 not %dx%d" % (m, n, m))
+        print(f"Wrong shape ... should be {n}x2 not {n}x{m}")
         return None
 
     S = np.empty(shape=(n, 4), dtype=np.ndarray)

@@ -158,9 +158,9 @@ class TestNullEllipsometry(unittest.TestCase):
         self.assertEqual(report, el.null_angles_report(m, 70, deg=True))
         self.assertIn("theta_i =    70.0°", report)
         P, A = np.degrees(el.null_angles(m, THETA_I)[2][0])
-        self.assertIn("  2  %7.1f°  %7.1f°" % (P, A), report)
+        self.assertIn(f"  2  {P:7.1f}°  {A:7.1f}°", report)
         Delta = np.degrees(np.angle(el.rho_from_m(m, THETA_I)))
-        self.assertIn("Delta   = %7.1f°" % Delta, report)
+        self.assertIn(f"Delta   = {Delta:7.1f}°", report)
 
 
 class TestRotatingAnalyzer(unittest.TestCase):

@@ -28,7 +28,7 @@ PORT            := 8000
 
 PYTEST_OPTS     :=
 SPHINX_OPTS     := -T -E -b html -d $(DOCS_DIR)/_build/doctrees -D language=en
-PYLINT_TARGETS  := pypolar/*.py tests/*.py .github/scripts/update_citation.py
+PYLINT_TARGETS  := pypolar/*.py tests/*.py docs/*.py docs/images/*.py .github/scripts/*.py
 YAML_TARGETS    := .github/workflows/citation.yaml .github/workflows/pypi.yaml .github/workflows/test.yaml .readthedocs.yaml
 RST_TARGETS     := README.rst CHANGELOG.rst $(DOCS_DIR)/index.rst $(DOCS_DIR)/changelog.rst $(DOCS_DIR)/jones-or-mueller.rst
 RST_AUTOMODULE_TARGETS := $(DOCS_DIR)/$(PACKAGE).rst
@@ -55,7 +55,7 @@ help:
 	@echo "  pylint-check   - Same as lint above"
 	@echo "  pyroma-check   - Validate overall packaging"
 	@echo "  rst-check      - Validate all RST files"
-	@echo "  ruff-check     - Lint all .py and .ipynb files"
+	@echo "  ruff-check     - Lint all .py and .ipynb files (incl. docs/)"
 	@echo "  yaml-check     - Validate YAML files"
 	@echo ""
 	@echo "JupyterLite Targets:"

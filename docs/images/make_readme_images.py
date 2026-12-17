@@ -15,9 +15,8 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.image as mpimg
-import matplotlib.pyplot as plt
-import numpy as np
+import matplotlib.pyplot as plt  # noqa: E402  pylint: disable=wrong-import-position
+import numpy as np  # noqa: E402  pylint: disable=wrong-import-position
 
 
 def _add_repo_root_to_path() -> None:
@@ -30,8 +29,9 @@ def _add_repo_root_to_path() -> None:
 
 def make_poincare1(output_path: Path) -> None:
     """Recreate poincare1.svg from the 05-Jones-Examples notebook."""
-    from pypolar import jones
-    from pypolar import visualization as vis
+    # imported here, after main() has put the repository root on sys.path
+    from pypolar import jones  # pylint: disable=import-outside-toplevel
+    from pypolar import visualization as vis  # pylint: disable=import-outside-toplevel
 
     b = jones.op_linear_polarizer(0)
     c = jones.op_quarter_wave_plate(np.pi / 4)
@@ -65,8 +65,9 @@ def make_poincare1(output_path: Path) -> None:
 
 def make_circular_gif(output_path: Path) -> None:
     """Create an animated GIF for left circularly polarized light."""
-    from pypolar import jones
-    from pypolar import visualization as vis
+    # imported here, after main() has put the repository root on sys.path
+    from pypolar import jones  # pylint: disable=import-outside-toplevel
+    from pypolar import visualization as vis  # pylint: disable=import-outside-toplevel
 
     v = jones.field_left_circular()
     print("Jones vector for left circularly polarized light")

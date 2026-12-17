@@ -212,11 +212,11 @@ def rho_from_zone_2_null_angles(P, A, deg=False):
         P2 = P
 
     if A2 < 0 or A2 > np.pi / 2:
-        print("Analyzer is not zone 2 (0 < %.2f < pi / 2)" % A2)
+        print(f"Analyzer is not zone 2 (0 < {A2:.2f} < pi / 2)")
         return 0
 
     if P2 < -np.pi / 4 or P2 > 3 * np.pi / 4:
-        print("Polarizer is not zone 2 (-pi / 4 < %.2f < 3pi / 4)" % P2)
+        print(f"Polarizer is not zone 2 (-pi / 4 < {P2:.2f} < 3pi / 4)")
         return 0
 
     psi = A2
@@ -245,11 +245,11 @@ def rho_from_zone_4_null_angles(P, A, deg=False):
         P4 = P
 
     if A4 < -np.pi / 2 or A4 > 0:
-        print("Analyzer is not zone 4 (-pi / 2 < %.2f < 0)" % A4)
+        print(f"Analyzer is not zone 4 (-pi / 2 < {A4:.2f} < 0)")
         return 0
 
     if P4 < -3 * np.pi / 4 or P4 > np.pi / 4:
-        print("Polarizer is not zone 4 (-3pi / 4 < %.2f < pi / 4)" % P4)
+        print(f"Polarizer is not zone 4 (-3pi / 4 < {P4:.2f} < pi / 4)")
         return 0
 
     psi = -A4
@@ -337,22 +337,22 @@ def null_angles_report(m, theta_i, deg=False):
     psi = np.arctan(tanpsi)
     Delta = np.angle(rho)
 
-    s = "m       = %.4f%+.4fj\n" % (m.real, m.imag)
-    s += "theta_i = %7.1f°\n" % theta
+    s = f"m       = {m.real:.4f}{m.imag:+.4f}j\n"
+    s += f"theta_i = {theta:7.1f}°\n"
     s += "\n"
 
     s += "zone  P   theta_a\n"
     for zone in [1, 3, 2, 4]:
         for pair in pa[zone]:
             thetap, thetaa = pair
-            s += "  %d  %7.1f°  %7.1f°\n" % (zone, thetap, thetaa)
+            s += f"  {zone}  {thetap:7.1f}°  {thetaa:7.1f}°\n"
         s += "\n"
 
-    s += "p       = %7.1f°\n" % np.degrees(Delta / 2 - np.pi / 4)
-    s += "a       = %7.1f°\n" % np.degrees(psi)
+    s += f"p       = {np.degrees(Delta / 2 - np.pi / 4):7.1f}°\n"
+    s += f"a       = {np.degrees(psi):7.1f}°\n"
     s += "\n"
-    s += "psi     = %7.1f°\n" % np.degrees(psi)
-    s += "Delta   = %7.1f°\n" % np.degrees(Delta)
+    s += f"psi     = {np.degrees(psi):7.1f}°\n"
+    s += f"Delta   = {np.degrees(Delta):7.1f}°\n"
     s += "\n"
 
     return s

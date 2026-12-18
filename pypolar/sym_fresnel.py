@@ -9,6 +9,10 @@ complex refractive index `m`.
 Angles are measured from the surface normal. Set `deg=True` when passing
 angles in degrees.
 
+Symbolic indices give the same values as `pypolar.fresnel` once numbers are
+substituted, including beyond the critical angle.  Declaring a real index
+(`sympy.Symbol("n", positive=True)`) gives simpler expressions.
+
 Incidence-angle helpers::
 
     * brewster(index_of_refraction, n_i=1, deg=False)
@@ -117,12 +121,18 @@ def _cosines(m, theta_i, n_i=1, deg=False):
     m_rel = m / n_i
     c = sympy.cos(theta)
     s = sympy.sin(theta)
-    d = sympy.sqrt(m_rel * m_rel - s * s)  # = m_rel*cos(theta_t)
-    # for a real index pick the branch that decays beyond the critical angle; for a
-    # symbolic index declare it real (sympy.Symbol("m", positive=True)) to get this branch
+    z = m_rel * m_rel - s * s
     if sympy.im(m_rel).is_zero:
-        d = sympy.conjugate(d)
-    return c, d, m_rel
+        # real index: the root that decays beyond the critical angle (as in fresnel.py)
+        d = sympy.conjugate(sympy.sqrt(z))
+    elif sympy.im(m_rel).is_nonzero:
+        d = sympy.sqrt(z)  # absorbing medium: the principal root, as in fresnel.py
+    else:
+        # unknown (e.g. a Symbol without assumptions): conj(sqrt(conj(z))) is the principal
+        # root except on the negative real axis, where it is the decaying root -j*sqrt(|z|),
+        # so it is right whatever value is substituted later
+        d = sympy.conjugate(sympy.sqrt(sympy.conjugate(z)))
+    return c, d, m_rel  # d = m_rel*cos(theta_t)
 
 
 def r_par_amplitude(m, theta_i, n_i=1, deg=False):
@@ -213,7 +223,7 @@ def R_par(m, theta_i, n_i=1, deg=False):
         deg:     theta_i is in degrees                    [True/False]
 
     Returns:
-        reflected power                       [-]
+        reflected fraction of parallel-polarized irradiance [-]
     """
     return sympy.Abs(r_par_amplitude(m, theta_i, n_i=n_i, deg=deg)) ** 2
 
@@ -232,7 +242,7 @@ def R_per(m, theta_i, n_i=1, deg=False):
         deg:     theta_i is in degrees                    [True/False]
 
     Returns:
-        reflected irradiance                  [-]
+        reflected fraction of perpendicular-polarized irradiance [-]
     """
     return sympy.Abs(r_per_amplitude(m, theta_i, n_i=n_i, deg=deg)) ** 2
 
@@ -251,7 +261,7 @@ def T_par(m, theta_i, n_i=1, deg=False):
         deg:     theta_i is in degrees                    [True/False]
 
     Returns:
-        transmitted irradiance                [-]
+        transmitted fraction of parallel-polarized irradiance [-]
     """
     c, d, m_rel = _cosines(m, theta_i, n_i=n_i, deg=deg)
     m2 = m_rel * m_rel
@@ -274,7 +284,7 @@ def T_per(m, theta_i, n_i=1, deg=False):
         deg:     theta_i is in degrees                    [True/False]
 
     Returns:
-        transmitted field amplitude           [-]
+        transmitted fraction of perpendicular-polarized irradiance [-]
     """
     c, d, _ = _cosines(m, theta_i, n_i=n_i, deg=deg)
     ts = 2 * c / (c + d)
@@ -296,7 +306,7 @@ def R_unpolarized(m, theta_i, n_i=1, deg=False):
         deg:     theta_i is in degrees                    [True/False]
 
     Returns:
-        reflected irradiance                  [-]
+        fraction of unpolarized irradiance reflected      [-]
     """
     return (R_par(m, theta_i, n_i=n_i, deg=deg) + R_per(m, theta_i, n_i=n_i, deg=deg)) / 2
 
@@ -315,7 +325,7 @@ def T_unpolarized(m, theta_i, n_i=1, deg=False):
         deg:     theta_i is in degrees                    [True/False]
 
     Returns:
-        reflected irradiance                  [-]
+        fraction of unpolarized irradiance transmitted    [-]
     """
     return (T_par(m, theta_i, n_i=n_i, deg=deg) + T_per(m, theta_i, n_i=n_i, deg=deg)) / 2
 

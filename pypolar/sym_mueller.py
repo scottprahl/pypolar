@@ -25,8 +25,8 @@ Functions to create Mueller matrix operators::
     * op_rotation(angle)
     * op_quarter_wave_plate(fast_axis_angle)
     * op_half_wave_plate(fast_axis_angle)
-    * op_fresnel_reflection(index_of_refraction, incidence_angle)
-    * op_fresnel_transmission(index_of_refraction, incidence_angle)
+    * op_fresnel_reflection(index_of_refraction, incidence_angle, n_i=1)
+    * op_fresnel_transmission(index_of_refraction, incidence_angle, n_i=1)
 
 Functions to interpret Stokes vectors::
 
@@ -175,10 +175,10 @@ def op_half_wave_plate(theta):
     """
     C2 = sympy.cos(2 * theta)
     S2 = sympy.sin(2 * theta)
-    qwp = sympy.Matrix(
+    hwp = sympy.Matrix(
         [[1, 0, 0, 0], [0, C2**2 - S2**2, 2 * C2 * S2, 0], [0, 2 * C2 * S2, S2 * S2 - C2**2, 0], [0, 0, 0, -1]]
     )
-    return qwp
+    return hwp
 
 
 def op_fresnel_reflection(m, theta, n_i=1):
@@ -256,7 +256,6 @@ def stokes_linear(theta):
     Stokes vector for linear polarized light at angle.
 
     Args:
-        m :     complex index of refraction       [-]
         theta : angle from horizontal plane      [radians]
     """
     return sympy.Matrix([1, sympy.cos(2 * theta), sympy.sin(2 * theta), 0])
@@ -577,18 +576,36 @@ def mueller_to_jones(M):
     """
     Convert a Mueller matrix to a Jones matrix.
 
-    Theocaris, Matrix Theory of Photoelasticity, eqns 4.70-4.76, 1979
+    Theocaris, Matrix Theory of Photoelasticity, eqns 4.70-4.76, 1979.  The
+    result is unique up to a global phase, chosen so that J[0, 0] is real; it
+    needs J[0, 0] != 0 to fix the other phases.
+
+    Only a non-depolarizing Mueller matrix has an equivalent Jones matrix.
+    The test is tr(M^T M) = 4 M00^2 (Gil and Bernabeu, Optica Acta 32, 259,
+    1985); it is applied when M contains no symbols.
 
     Args:
         M : a 4x4 Mueller matrix
 
     Returns:
          the corresponding 2x2 Jones matrix
+
+    Raises:
+        ValueError: if a numeric M is depolarizing
     """
+    M = sympy.Matrix(M)
+    if not M.free_symbols:
+        excess = sympy.nsimplify((M.T * M).trace() - 4 * M[0, 0] ** 2)
+        if abs(float(excess)) > 1e-9 * max(1.0, 4 * float(M[0, 0]) ** 2):
+            raise ValueError(
+                "Mueller matrix is depolarizing (tr(M^T M) != 4 M00^2), so it has no equivalent Jones matrix"
+            )
     A = sympy.Matrix.zeros(2, 2)
     A[0, 0] = sympy.sqrt((M[0, 0] + M[0, 1] + M[1, 0] + M[1, 1]) / 2)
-    A[0, 1] = sympy.sqrt((M[0, 0] + M[0, 1] - M[1, 0] - M[1, 1]) / 2)
-    A[1, 0] = sympy.sqrt((M[0, 0] - M[0, 1] + M[1, 0] - M[1, 1]) / 2)
+    # |J01|^2 = (M00 - M01 + M10 - M11) / 2 and |J10|^2 = (M00 + M01 - M10 - M11) / 2 for the
+    # Mueller matrices of jones_op_to_mueller_op (Theocaris indexes the Jones matrix transposed)
+    A[0, 1] = sympy.sqrt((M[0, 0] - M[0, 1] + M[1, 0] - M[1, 1]) / 2)
+    A[1, 0] = sympy.sqrt((M[0, 0] + M[0, 1] - M[1, 0] - M[1, 1]) / 2)
     A[1, 1] = sympy.sqrt((M[0, 0] - M[0, 1] - M[1, 0] + M[1, 1]) / 2)
 
     theta = sympy.Matrix.zeros(2, 2)

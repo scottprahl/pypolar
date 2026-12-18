@@ -21,8 +21,8 @@ Creating Jones Matrices for polarizing elements::
     * op_rotation(angle)
     * op_quarter_wave_plate(fast_axis_angle)
     * op_half_wave_plate(fast_axis_angle)
-    * op_fresnel_reflection(index_of_refraction, angle)
-    * op_fresnel_transmission(index_of_refraction, angle)
+    * op_fresnel_reflection(index_of_refraction, angle, n_i=1)
+    * op_fresnel_transmission(index_of_refraction, angle, n_i=1)
 
 Interpreting the polarization state::
 
@@ -317,8 +317,6 @@ def field_elliptical(azimuth, elliptic_angle, phi_x=0, E_0=1):
 def field_components(A, B):
     """
     Build a Jones vector directly from x/y complex field components.
-
-    This preserves the previous symbolic `field_elliptical(A, B)` behavior.
     """
     J = sympy.Matrix([A, B])
     if alternate_sign_convention:
@@ -406,8 +404,10 @@ def ellipse_axes(J):
 
 
 def ellipticity(J):
-    """Backward-compatible ellipticity ratio (minor/major), signed by handedness."""
+    """Return the ellipticity ratio (minor/major), signed by handedness; 0 for a zero field."""
     a, b = ellipse_axes(J)
+    if a == 0:  # zero field, matching ellipticity_angle and the numeric version
+        return sympy.S.Zero
     ratio = b / a
     h = _ellipticity_handedness(J)
     return sympy.Piecewise((-ratio, h < 0), (ratio, True))

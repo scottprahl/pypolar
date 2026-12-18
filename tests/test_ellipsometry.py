@@ -8,9 +8,7 @@ null zones 2 and 4 use C = +45 degrees and zones 1 and 3 use C = -45 degrees
 is the handedness ambiguity of eqn 3.296.
 """
 
-import io
 import unittest
-from contextlib import redirect_stdout
 
 import numpy as np
 
@@ -135,7 +133,7 @@ class TestNullEllipsometry(unittest.TestCase):
             )
 
     def test_zone_angles_out_of_range(self):
-        """Angles outside the zone print a message naming the right angle and return 0."""
+        """Angles outside the zone raise ValueError naming the right angle."""
         cases = (
             (el.rho_from_zone_2_null_angles, (0.1, 2.0), "Analyzer", "2.00"),
             (el.rho_from_zone_2_null_angles, (3.0, 0.5), "Polarizer", "3.00"),
@@ -143,11 +141,11 @@ class TestNullEllipsometry(unittest.TestCase):
             (el.rho_from_zone_4_null_angles, (1.0, -0.5), "Polarizer", "1.00"),
         )
         for func, (P, A), which, value in cases:
-            buf = io.StringIO()
-            with redirect_stdout(buf):
-                self.assertEqual(func(P, A), 0)
-            self.assertIn(which, buf.getvalue())
-            self.assertIn(value, buf.getvalue())
+            with self.subTest(func=func.__name__, P=P, A=A):
+                with self.assertRaises(ValueError) as cm:
+                    func(P, A)
+                self.assertIn(which, str(cm.exception))
+                self.assertIn(value, str(cm.exception))
 
     def test_null_angles_report(self):
         """The report lists null angles in degrees whatever unit theta_i is given in."""
@@ -680,6 +678,36 @@ class TestReviewRegressions(unittest.TestCase):
                 m2 = fresnel.ellipsometry_index(rho, 1.0)
                 self.assertLessEqual(np.imag(m1), 0)
                 self.assertAlmostEqual(m1, m2)
+
+
+class TestIncidentMedium(unittest.TestCase):
+    """The ellipsometry functions take the incident-medium index n_i, like fresnel."""
+
+    def test_round_trip(self):
+        """The round trip m -> rho -> m recovers m for an immersed sample."""
+        for n_i in (1, 1.33, 1.5):
+            for m in (1.5 - 0.2j, 3 - 3j, 0.2 - 3.5j):
+                with self.subTest(n_i=n_i, m=m):
+                    rho = el.rho_from_m(m, 1.0, n_i=n_i)
+                    self.assertAlmostEqual(rho, fresnel.ellipsometry_rho(m, 1.0, n_i=n_i))
+                    self.assertAlmostEqual(el.m_from_rho(rho, 1.0, n_i=n_i), m)
+                    tanpsi, Delta = el.tanpsi_Delta_from_rho(rho)
+                    self.assertAlmostEqual(el.m_from_tanpsi_and_Delta(tanpsi, Delta, 1.0, n_i=n_i), m)
+
+    def test_derived_functions(self):
+        """Null angles, signals and the rotating-analyzer inversion all use n_i."""
+        m, n_i, theta = 1.5 - 0.2j, 1.33, np.radians(60)
+        rho = el.rho_from_m(m, theta, n_i=n_i)
+        P, A = el.null_angles(m, theta, n_i=n_i)[2][0]
+        self.assertAlmostEqual(el.rho_from_zone_2_null_angles(P, A), rho)
+        self.assertIn("n_i     = 1.3300", el.null_angles_report(m, theta, n_i=n_i))
+        self.assertNotIn("n_i", el.null_angles_report(m, theta))
+        phi = np.linspace(0, 2 * np.pi, 72, endpoint=False)
+        P = np.radians(30)
+        signal = el.rotating_analyzer_signal_from_m(phi, m, theta, P, n_i=n_i)
+        np.testing.assert_allclose(signal, el.rotating_analyzer_signal_from_rho(phi, rho, P), atol=1e-12)
+        m_fit, _ = el.m_from_rotating_analyzer_data(phi, signal, theta, P, n_i=n_i)
+        self.assertAlmostEqual(m_fit, m)
 
 
 if __name__ == "__main__":

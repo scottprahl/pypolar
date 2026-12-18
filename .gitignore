@@ -26,14 +26,15 @@ _site/
 .jupyterlite.doit.db
 
 # Documentation
-tests/charts/
-todo.txt
+CLAUDE.md
+uv.lock
 docs/api/
 docs/_build/
 docs/PCA.graffle
 docs/omlc.org/
 docs/refractiveindex.info/
 docs/*pdf
+tests/charts/
 
 # GitHub Pages
 .gh-pages/

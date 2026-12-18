@@ -901,5 +901,44 @@ class TestReviewRegressions(unittest.TestCase):
         np.testing.assert_allclose(S[1, 2], mueller.stokes_elliptical(0.5, 0.6, 0.2))
 
 
+class TestMuellerToJonesCheck(unittest.TestCase):
+    """mueller_to_jones accepts only non-depolarizing Mueller matrices."""
+
+    def test_depolarizing_raises(self):
+        """Depolarizers and partial depolarizers have no Jones matrix."""
+        for M in (np.diag([1, 0, 0, 0]), np.diag([1, 0.5, 0.5, 0.5]), 0.5 * np.eye(4) + 0.5 * np.diag([1, 0, 0, 0])):
+            with self.subTest(M=np.diag(M)), self.assertRaises(ValueError):
+                mueller.mueller_to_jones(M)
+        with self.assertRaises(ValueError):
+            mueller.mueller_to_jones(np.eye(3))
+
+    def test_non_depolarizing_accepted(self):
+        """Products of polarizers, retarders and Fresnel reflection still convert."""
+        M = mueller.op_retarder(0.3, 1.0) @ mueller.op_linear_polarizer(0.2)
+        M = M @ mueller.op_fresnel_reflection(1.5 - 0.2j, 1)
+        J = mueller.mueller_to_jones(M)
+        np.testing.assert_allclose(jones.jones_op_to_mueller_op(J), M, atol=1e-12)
+        np.testing.assert_allclose(mueller.mueller_to_jones(np.zeros((4, 4))), np.zeros((2, 2)))
+
+    def test_round_trip_general_jones_matrices(self):
+        """Jones -> Mueller -> Jones recovers any Jones matrix up to a global phase, in both conventions.
+
+        |J01| and |J10| used to be swapped, so only matrices with |J01| = |J10| survived.
+        """
+        rng = np.random.default_rng(3)
+        try:
+            for alternate in (False, True):
+                jones.use_alternate_convention(alternate)
+                for _ in range(20):
+                    J = rng.normal(size=(2, 2)) + 1j * rng.normal(size=(2, 2))
+                    J2 = mueller.mueller_to_jones(jones.jones_op_to_mueller_op(J))
+                    phase = J[0, 0] / J2[0, 0]
+                    with self.subTest(alternate=alternate, J=J):
+                        self.assertAlmostEqual(abs(phase), 1)
+                        np.testing.assert_allclose(J2 * phase, J, atol=1e-12)
+        finally:
+            jones.use_alternate_convention(False)
+
+
 if __name__ == "__main__":
     unittest.main()

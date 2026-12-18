@@ -10,32 +10,33 @@ Angles are measured from the surface normal for incidence-angle inputs. Set
 
 Core conversion helpers::
 
-    * rho_from_m(index_of_refraction, incidence_angle, deg=False)
+    * rho_from_m(index_of_refraction, incidence_angle, deg=False, n_i=1)
     * rho_from_tanpsi_Delta(tanpsi, Delta, deg=False)
     * tanpsi_Delta_from_rho(rho, deg=False)
-    * m_from_rho(rho, incidence_angle, deg=False)
-    * m_from_tanpsi_and_Delta(tanpsi, Delta, incidence_angle, deg=False)
+    * m_from_rho(rho, incidence_angle, deg=False, n_i=1)
+    * m_from_tanpsi_and_Delta(tanpsi, Delta, incidence_angle, deg=False, n_i=1)
 
 Null-ellipsometer helpers::
 
     * rho_from_zone_2_null_angles(P, A, deg=False)
     * rho_from_zone_4_null_angles(P, A, deg=False)
-    * null_angles(index_of_refraction, incidence_angle, deg=False)
-    * null_angles_report(index_of_refraction, incidence_angle, deg=False)
+    * null_angles(index_of_refraction, incidence_angle, deg=False, n_i=1)
+    * null_angles_report(index_of_refraction, incidence_angle, deg=False, n_i=1)
 
 Rotating-analyzer signal synthesis::
 
     * rotating_analyzer_signal(phi, IDC, IS, IC, noise=0, deg=False)
     * RAE_from_rho(phi, rho, P, average=1, noise=0, deg=False)
     * rotating_analyzer_signal_from_rho(phi, rho, P, QWP=False, average=1, noise=0, deg=False)
-    * rotating_analyzer_signal_from_m(phi, index_of_refraction, incidence_angle, P, average=1, noise=0, deg=False)
+    * rotating_analyzer_signal_from_m(phi, index_of_refraction, incidence_angle, P,
+                                      average=1, noise=0, deg=False, n_i=1)
 
 Rotating-analyzer inversion helpers::
 
     * find_fourier(phi, signal, deg=False)
     * rho_from_rotating_analyzer_data(phi, signal, P, QWP=False, deg=False)
     * rho_from_PSA(phi, signal, P, deg=False)
-    * m_from_rotating_analyzer_data(phi, signal, incidence_angle, P, QWP=False, deg=False)
+    * m_from_rotating_analyzer_data(phi, signal, incidence_angle, P, QWP=False, deg=False, n_i=1)
 """
 
 import numpy as np
@@ -62,7 +63,7 @@ __all__ = (
 )
 
 
-def rho_from_m(m, theta_i, deg=False):
+def rho_from_m(m, theta_i, deg=False, n_i=1):
     """
     Calculate the complex ratio of reflection amplitudes.
 
@@ -75,18 +76,19 @@ def rho_from_m(m, theta_i, deg=False):
         m:       complex index of refraction   [-]
         theta_i: incidence angle from normal   [radians / degrees]
         deg:     theta_i is in degrees         [True / False]
+        n_i:     real index of incident medium [-]
 
     Returns:
         complex ellipsometer parameter rho     [-]
     """
-    rp = pypolar.fresnel.r_par_amplitude(m, theta_i, deg=deg)
-    rs = pypolar.fresnel.r_per_amplitude(m, theta_i, deg=deg)
+    rp = pypolar.fresnel.r_par_amplitude(m, theta_i, n_i=n_i, deg=deg)
+    rs = pypolar.fresnel.r_per_amplitude(m, theta_i, n_i=n_i, deg=deg)
     return rp / rs
 
 
 def rho_from_tanpsi_Delta(tanpsi, Delta, deg=False):
     """
-    Calculate the index of refraction for an isotropic sample.
+    Calculate rho = tan(psi) * exp(j * Delta) from tan(psi) and Delta.
 
     Formula from McCrackin "Measurement of the thickness and refractive
     index of very thin films and the optical properties of surfaces by
@@ -127,7 +129,7 @@ def tanpsi_Delta_from_rho(rho, deg=False):
         tanpsi:  tan(psi) or abs(r_p / r_s)           [-]
         Delta:   phase change caused by reflection  [radians / degrees]
     """
-    # arctan2 already places Delta in the correct quadrant, (-pi, pi]
+    # np.angle already places Delta in the correct quadrant, (-pi, pi]
     Delta = np.angle(rho)
     tanpsi = np.abs(rho)
     if deg:
@@ -135,7 +137,7 @@ def tanpsi_Delta_from_rho(rho, deg=False):
     return tanpsi, Delta
 
 
-def m_from_rho(rho, theta_i, deg=False):
+def m_from_rho(rho, theta_i, deg=False, n_i=1):
     """
     Calculate the index of refraction for an isotropic sample.
 
@@ -152,6 +154,7 @@ def m_from_rho(rho, theta_i, deg=False):
         rho:     complex reflectance ratio      [-]
         theta_i: incidence angle from normal    [radians / degrees]
         deg:     theta_i is in degrees          [True / False]
+        n_i:     real index of incident medium  [-]
 
     Returns:
         complex index of refraction             [-]
@@ -166,27 +169,28 @@ def m_from_rho(rho, theta_i, deg=False):
 
     # choose the absorbing branch (imaginary part <= 0, since m = n - jk)
     e_index = np.where(np.imag(e_index) > 0, np.conjugate(e_index), e_index)
-    m = np.tan(theta) * e_index
+    m = n_i * np.tan(theta) * e_index
     if scalar:
         return m.item()
     return m
 
 
-def m_from_tanpsi_and_Delta(tanpsi, Delta, theta_i, deg=False):
+def m_from_tanpsi_and_Delta(tanpsi, Delta, theta_i, deg=False, n_i=1):
     """
     Return the index of refraction for observed Delta, tanpsi, and theta_i.
 
     Args:
         tanpsi:  abs() of ratio of field amplitudes        [-]
         Delta:   phase change caused by reflection         [-]
-        theta_i:  incidence angle from normal              [radians / degrees]
+        theta_i: incidence angle from normal               [radians / degrees]
         deg:     theta_i and Delta are in degrees          [True / False]
+        n_i:     real index of incident medium             [-]
 
     Returns:
         complex index of refraction                        [-]
     """
     rho = rho_from_tanpsi_Delta(tanpsi, Delta, deg=deg)
-    return m_from_rho(rho, theta_i, deg=deg)
+    return m_from_rho(rho, theta_i, deg=deg, n_i=n_i)
 
 
 def rho_from_zone_2_null_angles(P, A, deg=False):
@@ -200,6 +204,9 @@ def rho_from_zone_2_null_angles(P, A, deg=False):
 
     Returns:
         complex ellipsometer parameter rho      [-]
+
+    Raises:
+        ValueError: if P or A is outside zone 2
     """
     if deg:
         A2 = np.radians(A)
@@ -209,12 +216,10 @@ def rho_from_zone_2_null_angles(P, A, deg=False):
         P2 = P
 
     if A2 < 0 or A2 > np.pi / 2:
-        print(f"Analyzer is not zone 2 (0 < {A2:.2f} < pi / 2)")
-        return 0
+        raise ValueError(f"Analyzer is not zone 2 (0 < {A2:.2f} < pi / 2)")
 
     if P2 < -np.pi / 4 or P2 > 3 * np.pi / 4:
-        print(f"Polarizer is not zone 2 (-pi / 4 < {P2:.2f} < 3pi / 4)")
-        return 0
+        raise ValueError(f"Polarizer is not zone 2 (-pi / 4 < {P2:.2f} < 3pi / 4)")
 
     psi = A2
     Delta = 3 * np.pi / 2 - 2 * P2
@@ -233,6 +238,9 @@ def rho_from_zone_4_null_angles(P, A, deg=False):
 
     Returns:
         complex ellipsometer parameter rho             [-]
+
+    Raises:
+        ValueError: if P or A is outside zone 4
     """
     if deg:
         A4 = np.radians(A)
@@ -242,12 +250,10 @@ def rho_from_zone_4_null_angles(P, A, deg=False):
         P4 = P
 
     if A4 < -np.pi / 2 or A4 > 0:
-        print(f"Analyzer is not zone 4 (-pi / 2 < {A4:.2f} < 0)")
-        return 0
+        raise ValueError(f"Analyzer is not zone 4 (-pi / 2 < {A4:.2f} < 0)")
 
     if P4 < -3 * np.pi / 4 or P4 > np.pi / 4:
-        print(f"Polarizer is not zone 4 (-3pi / 4 < {P4:.2f} < pi / 4)")
-        return 0
+        raise ValueError(f"Polarizer is not zone 4 (-3pi / 4 < {P4:.2f} < pi / 4)")
 
     psi = -A4
     Delta = np.pi / 2 - 2 * P4
@@ -255,12 +261,12 @@ def rho_from_zone_4_null_angles(P, A, deg=False):
     return rho
 
 
-def null_angles(m, theta_i, deg=False):
+def null_angles(m, theta_i, deg=False, n_i=1):
     """
     Generate expected ellipsometer angles for all zones.
 
-    The various null angles fall into four sets called zones, two with the fast - axis
-    of the quarter wave plate set 45° (2 & 4) and two with the fast - axis of the
+    The various null angles fall into four sets called zones, two with the fast axis
+    of the quarter wave plate set 45° (2 & 4) and two with the fast axis of the
     quarter wave plate set to -45° (1 & 3).  In each zone there are four combinations
     of polarizer and analyzer angles that have a null reading (because rotation of a
     linear polarizer by 180° should give the same result.
@@ -276,11 +282,12 @@ def null_angles(m, theta_i, deg=False):
         m:       complex index of refraction   [-]
         theta_i: incidence angle from normal [radians / degrees]
         deg:     theta_i in degrees, return null angles in degrees? [True / False]
+        n_i:     real index of incident medium [-]
 
     Returns:
         dictionary with null angles [(P1, A1), (P2, A2), (P3, A3), (P4, A4)] for each zone
     """
-    rho = rho_from_m(m, theta_i, deg=deg)
+    rho = rho_from_m(m, theta_i, deg=deg, n_i=n_i)
     tanpsi = np.abs(rho)
     psi = np.arctan(tanpsi)
     Delta = np.angle(rho)
@@ -310,7 +317,7 @@ def null_angles(m, theta_i, deg=False):
     return PA
 
 
-def null_angles_report(m, theta_i, deg=False):
+def null_angles_report(m, theta_i, deg=False, n_i=1):
     """
     Create a report showing null angles for sample.
 
@@ -318,6 +325,7 @@ def null_angles_report(m, theta_i, deg=False):
         m:       complex index of refraction [-]
         theta_i: incidence angle from normal [radians / degrees]
         deg:     theta_i is in degrees       [True / False]
+        n_i:     real index of incident medium [-]
 
     Returns:
         string containing a report listing null angles for each zone.
@@ -327,14 +335,16 @@ def null_angles_report(m, theta_i, deg=False):
     else:
         theta = np.degrees(theta_i)
 
-    pa = null_angles(m, theta, deg=True)
-    rho = rho_from_m(m, theta, deg=True)
+    pa = null_angles(m, theta, deg=True, n_i=n_i)
+    rho = rho_from_m(m, theta, deg=True, n_i=n_i)
 
     tanpsi = np.abs(rho)
     psi = np.arctan(tanpsi)
     Delta = np.angle(rho)
 
     s = f"m       = {m.real:.4f}{m.imag:+.4f}j\n"
+    if n_i != 1:
+        s += f"n_i     = {n_i:.4f}\n"
     s += f"theta_i = {theta:7.1f}°\n"
     s += "\n"
 
@@ -480,7 +490,7 @@ def rotating_analyzer_signal_from_rho(phi, rho, P, QWP=False, average=1, noise=0
     return average * base + noise
 
 
-def rotating_analyzer_signal_from_m(phi, m, theta_i, P, average=1, noise=0, deg=False):
+def rotating_analyzer_signal_from_m(phi, m, theta_i, P, average=1, noise=0, deg=False, n_i=1):
     """
     Create rotating ellipsometer signal for sample with known index.
 
@@ -491,7 +501,8 @@ def rotating_analyzer_signal_from_m(phi, m, theta_i, P, average=1, noise=0, deg=
         P:       angle of incident polarized light        [radians / degrees]
         average: average value of signal over 2pi         [AU]
         noise:   std dev of normal noise distribution     [-]
-        deg:     phi, theta_i and P ar in degrees         [True / False]
+        deg:     phi, theta_i and P are in degrees        [True / False]
+        n_i:     real index of incident medium            [-]
 
     Returns:
         Array of ellipsometer readings for each angle phi [-]
@@ -503,8 +514,8 @@ def rotating_analyzer_signal_from_m(phi, m, theta_i, P, average=1, noise=0, deg=
         P_r = P
         phi_r = phi
 
-    par = pypolar.fresnel.r_par_amplitude(m, theta_i, deg=deg) * np.cos(P_r)
-    per = pypolar.fresnel.r_per_amplitude(m, theta_i, deg=deg) * np.sin(P_r)
+    par = pypolar.fresnel.r_par_amplitude(m, theta_i, n_i=n_i, deg=deg) * np.cos(P_r)
+    per = pypolar.fresnel.r_per_amplitude(m, theta_i, n_i=n_i, deg=deg) * np.sin(P_r)
     # the analyzer passes par*cos(phi) + per*sin(phi); its average over phi is (|par|^2 + |per|^2)/2
     base = abs(par * np.cos(phi_r) + per * np.sin(phi_r)) ** 2 / ((abs(par) ** 2 + abs(per) ** 2) / 2)
     noise = np.random.normal(0, noise, np.shape(phi))
@@ -518,11 +529,16 @@ def find_fourier(phi, signal, deg=False):
     Fit the signal to the function
         I_ave * ( 1 + alpha * cos(2 * phi) + beta * sin(2 * phi) )
 
+    The coefficients are averages over the samples, so `phi` must be evenly
+    spaced over a whole number of periods (half or full turns) without
+    repeating the end point: use np.linspace(0, 2 * np.pi, N, endpoint=False).
+
     Args:
         phi:    array of analyzer angles           [radians / degrees]
         signal: array of ellipsometer intensities  [AU]
         deg:    phi is in degrees                  [True / False]
-    returns:
+
+    Returns:
         I_ave, alpha, beta
     """
     if deg:
@@ -625,7 +641,7 @@ def rho_from_PSA(phi, signal, P, deg=False):
     return rho, fit
 
 
-def m_from_rotating_analyzer_data(phi, signal, theta_i, P, QWP=False, deg=False):
+def m_from_rotating_analyzer_data(phi, signal, theta_i, P, QWP=False, deg=False, n_i=1):
     """
     Recover m from rotating analyzer data.
 
@@ -636,10 +652,11 @@ def m_from_rotating_analyzer_data(phi, signal, theta_i, P, QWP=False, deg=False)
         P:       incident polarization azimuthal angle  [radians / degrees]
         QWP:     True if QWP is present
         deg:     phi, theta_i, and P are in degrees     [True / False]
+        n_i:     real index of incident medium          [-]
 
     Returns:
         complex index of refraction                     [-]
     """
     rho, fit = rho_from_rotating_analyzer_data(phi, signal, P, QWP, deg=deg)
-    m = m_from_rho(rho, theta_i, deg=deg)
+    m = m_from_rho(rho, theta_i, deg=deg, n_i=n_i)
     return m, fit

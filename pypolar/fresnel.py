@@ -4,7 +4,9 @@ Useful routines for planar-interface Fresnel calculations.
 The functions in this module assume two semi-infinite media with a planar
 interface. Light is incident from a medium with real refractive index `n_i`
 (default 1), onto a medium with complex refractive index `m`. Absorbing media
-follow the `pypolar` convention `m = n - 1j * k`.
+follow the `pypolar` convention `m = n - 1j * k`; an index with a positive
+imaginary part (a gain medium in this convention) is treated as its complex
+conjugate, an absorbing medium.
 
 Angles are measured from the surface normal. Set `deg=True` when passing
 angles in degrees.
@@ -146,6 +148,8 @@ def critical(m, n_i=1, deg=False):
 
     Returns:
         critical angle from normal to surface             [radians/degrees]
+
+    Total internal reflection needs m < n_i; otherwise the result is NaN.
     """
     if deg:
         return np.degrees(np.arcsin(m / n_i))
@@ -156,7 +160,7 @@ def _cosines(m, theta_i, n_i, deg=False):
     """
     Intermediate cosines needed for Fresnel equations.
 
-    This is split out because so that special casing for
+    This is split out so that special casing for
     degrees is not needed everywhere and so that algorithms
     work properly when m is an array as well.
 
@@ -321,7 +325,7 @@ def R_par(m, theta_i, n_i=1, deg=False):
 
 def R_per(m, theta_i, n_i=1, deg=False):
     """
-    Return the fraction of perpendicular-polarized optical power reflectedby an interface.
+    Return the fraction of perpendicular-polarized optical power reflected by an interface.
 
     The fraction of the incident power (or flux) reflected at the
     interface between two semi-infinite media. The incident light is assumed

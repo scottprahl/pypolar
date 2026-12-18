@@ -299,5 +299,24 @@ class TestSymPartialPolarization(unittest.TestCase):
                 self.assertAlmostEqual(float(B), Bn)
 
 
+class TestSymMuellerToJonesCheck(unittest.TestCase):
+    """The symbolic mueller_to_jones rejects numeric depolarizing matrices."""
+
+    def test_depolarizing_raises(self):
+        """A numeric depolarizer raises; symbolic and pure matrices convert."""
+        with self.assertRaises(ValueError):
+            sym_mueller.mueller_to_jones(sympy.diag(1, 0, 0, 0))
+        theta = sympy.Symbol("theta", real=True)
+        self.assertEqual(sym_mueller.mueller_to_jones(sym_mueller.op_linear_polarizer(theta)).shape, (2, 2))
+        J = sym_mueller.mueller_to_jones(sym_mueller.op_linear_polarizer(0))
+        self.assertEqual(sympy.simplify(J - sympy.Matrix([[1, 0], [0, 0]])), sympy.zeros(2, 2))
+
+    def test_matches_numeric_for_asymmetric_jones(self):
+        """The symbolic conversion agrees with the numeric one when |J01| != |J10|."""
+        M = jones.jones_op_to_mueller_op(np.array([[1, 0.5j], [0.2, 0.7]]))
+        J = np.array(sympy.Matrix(sym_mueller.mueller_to_jones(sympy.Matrix(M))).evalf(), dtype=complex)
+        np.testing.assert_allclose(J, mueller.mueller_to_jones(M), atol=1e-12)
+
+
 if __name__ == "__main__":
     unittest.main()

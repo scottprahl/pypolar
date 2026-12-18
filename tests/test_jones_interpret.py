@@ -1,5 +1,6 @@
 """Branch-focused tests for :func:`pypolar.jones.interpret`."""
 
+import doctest
 import io
 import unittest
 from contextlib import redirect_stdout
@@ -42,7 +43,7 @@ class TestJonesInterpret(unittest.TestCase):
     def test_interpret_linear_branch(self):
         """Linear states should take the early linear-return path."""
         result = jones.interpret(np.array([1.0, 1.0]))
-        self.assertIn("Linear polarization at 45.000000 degrees CCW from x - axis", result)
+        self.assertIn("Linear polarization at 45.0 degrees CCW from x-axis", result)
 
     def test_interpret_equal_magnitudes_right_circular_branch(self):
         """Equal magnitudes with +pi/2 phase difference should report right circular."""
@@ -75,7 +76,7 @@ class TestJonesInterpret(unittest.TestCase):
     def test_interpret_unequal_magnitudes_right_non_rotated_branch(self):
         """Unequal magnitudes with exact +pi/2 phase difference should hit right non-rotated branch."""
         result = jones.interpret(np.array([2.0 + 0.0j, -1.0j]))
-        self.assertIn("Right elliptical polarization, non - rotated", result)
+        self.assertIn("Right elliptical polarization, non-rotated", result)
         self.assertIn("ellipticity angle =", result)
         self.assertIn("ellipticity (b/a) =", result)
 
@@ -88,7 +89,7 @@ class TestJonesInterpret(unittest.TestCase):
     def test_interpret_unequal_magnitudes_left_non_rotated_branch(self):
         """Unequal magnitudes with exact -pi/2 phase difference should hit left non-rotated branch."""
         result = jones.interpret(np.array([1.0 + 0.0j, 2.0j]))
-        self.assertIn("Left elliptical polarization, non - rotated", result)
+        self.assertIn("Left elliptical polarization, non-rotated", result)
         self.assertIn("ellipticity angle =", result)
         self.assertIn("ellipticity (b/a) =", result)
 
@@ -188,7 +189,17 @@ class TestInterpretNumbers(unittest.TestCase):
         """Linear light at -45 degrees is not reported as +45, and 120 degrees is linear (at -60)."""
         for deg, want in ((45, 45), (-45, -45), (-30, -30), (120, -60), (90, 90)):
             text = jones.interpret(jones.field_linear(np.radians(deg)))
-            self.assertIn(f"Linear polarization at {want:f} degrees", text)
+            self.assertIn(f"Linear polarization at {want:.1f} degrees", text)
+
+
+class TestDocstringExamples(unittest.TestCase):
+    """The examples in the jones docstrings are what the functions print."""
+
+    def test_doctests(self):
+        """Run the doctests in pypolar.jones."""
+        result = doctest.testmod(jones)
+        self.assertGreater(result.attempted, 0)
+        self.assertEqual(result.failed, 0)
 
 
 if __name__ == "__main__":

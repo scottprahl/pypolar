@@ -29,6 +29,38 @@ __all__ = (
     "join_stokes_poincare",
 )
 
+_FORMAT_COLORS = "bgrcmykw"
+_STYLE_ALIASES = {"color": ("color", "c"), "linestyle": ("linestyle", "ls"), "marker": ("marker",)}
+
+
+def _styled(fmt, kwargs):
+    """
+    Return `plot` keyword arguments for a format string such as "ro" or "g--".
+
+    The caller's keyword arguments win, so passing `color=` or `marker=` replaces
+    the default from `fmt` instead of making matplotlib warn that the property
+    is defined twice.
+    """
+    style = {}
+    rest = fmt
+    for linestyle in ("--", "-.", ":", "-"):
+        if linestyle in rest:
+            style["linestyle"] = linestyle
+            rest = rest.replace(linestyle, "", 1)
+            break
+    for ch in rest:
+        if ch in _FORMAT_COLORS:
+            style["color"] = ch
+        else:
+            style["marker"] = ch
+    if "marker" in style and "linestyle" not in style:
+        style["linestyle"] = "none"  # a marker-only format such as "o" draws no line
+    for key, names in _STYLE_ALIASES.items():
+        if any(name in kwargs for name in names):
+            style.pop(key, None)
+    style.update(kwargs)
+    return style
+
 
 def draw_empty_sphere(ax=None, **kwargs):
     """
@@ -66,9 +98,9 @@ def draw_empty_sphere(ax=None, **kwargs):
     circle_kwargs = dict(kwargs)
     if "lw" not in circle_kwargs and "linewidth" not in circle_kwargs:
         circle_kwargs["lw"] = 0.5
-    lines.append(ax.plot(np.sin(u), np.cos(u), zz, "k", **circle_kwargs)[0])
-    lines.append(ax.plot(np.sin(u), zz, np.cos(u), "k", **circle_kwargs)[0])
-    lines.append(ax.plot(zz, np.sin(u), np.cos(u), "k", **circle_kwargs)[0])
+    lines.append(ax.plot(np.sin(u), np.cos(u), zz, **_styled("k", circle_kwargs))[0])
+    lines.append(ax.plot(np.sin(u), zz, np.cos(u), **_styled("k", circle_kwargs))[0])
+    lines.append(ax.plot(zz, np.sin(u), np.cos(u), **_styled("k", circle_kwargs))[0])
 
     # Draw x,y,z axes.
     axis_kwargs = dict(kwargs)
@@ -76,9 +108,9 @@ def draw_empty_sphere(ax=None, **kwargs):
         axis_kwargs["lw"] = 1
     if "alpha" not in axis_kwargs:
         axis_kwargs["alpha"] = 0.5
-    lines.append(ax.plot([-1, 1], [0, 0], [0, 0], "k--", **axis_kwargs)[0])
-    lines.append(ax.plot([0, 0], [-1, 1], [0, 0], "k--", **axis_kwargs)[0])
-    lines.append(ax.plot([0, 0], [0, 0], [-1, 1], "k--", **axis_kwargs)[0])
+    lines.append(ax.plot([-1, 1], [0, 0], [0, 0], **_styled("k--", axis_kwargs))[0])
+    lines.append(ax.plot([0, 0], [-1, 1], [0, 0], **_styled("k--", axis_kwargs))[0])
+    lines.append(ax.plot([0, 0], [0, 0], [-1, 1], **_styled("k--", axis_kwargs))[0])
 
     # Label directions.
     texts = []
@@ -249,7 +281,7 @@ def draw_stokes_poincare(S, ax=None, label=None, normalize="s0", text_kwargs=Non
         if "color" in plot_kwargs and "color" not in resolved_text_kwargs:
             resolved_text_kwargs["color"] = plot_kwargs["color"]
 
-    point = ax.plot([x], [y], [z], "o", **plot_kwargs)[0]
+    point = ax.plot([x], [y], [z], **_styled("o", plot_kwargs))[0]
     label_artist = None
 
     if label is not None:

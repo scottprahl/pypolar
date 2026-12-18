@@ -501,3 +501,66 @@ class TestReviewRegressions(unittest.TestCase):
             visualization.draw_jones_ellipse(np.array([0, 0]))
             plt.figure()
             visualization.draw_jones_ellipse(np.array([0, 0]), simple=True)
+
+
+class TestStylesAxesAndNotes(unittest.TestCase):
+    """Style keywords, caller-supplied axes and partial-polarization notes."""
+
+    def tearDown(self):
+        """Close all figures."""
+        plt.close("all")
+
+    def test_styled_format_parsing(self):
+        """Format strings become keywords, and the caller's keywords win."""
+        styled = visualization._styled  # pylint: disable=protected-access
+        self.assertEqual(styled("ro", {}), {"color": "r", "marker": "o", "linestyle": "none"})
+        self.assertEqual(styled("g--", {}), {"color": "g", "linestyle": "--"})
+        self.assertEqual(styled(":b", {"lw": 2}), {"color": "b", "linestyle": ":", "lw": 2})
+        self.assertEqual(styled("ro", {"c": "m"}), {"marker": "o", "linestyle": "none", "c": "m"})
+        self.assertEqual(styled("k--", {"ls": "-"}), {"color": "k", "ls": "-"})
+        self.assertEqual(styled("o", {"marker": "s"}), {"linestyle": "none", "marker": "s"})
+
+    def test_style_keywords_do_not_warn(self):
+        """color= and marker= replace the defaults without matplotlib warnings."""
+        J = jones.field_elliptical(0.3, 0.2)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            visualization.draw_jones_ellipse(J, color="m")
+            visualization.draw_jones_ellipse(J, simple=True, color="m")
+            visualization.draw_jones_field(J, color="m", ls="-")
+            _, ax, artists = visualization.draw_jones_poincare(J, marker="s", color="m")
+            visualization.draw_empty_sphere(ax, color="gray")
+        self.assertEqual(artists["point"].get_marker(), "s")
+        self.assertEqual(artists["point"].get_color(), "m")
+
+    def test_ellipse_on_given_axes(self):
+        """draw_jones_ellipse draws on the axes it is given."""
+        J = jones.field_linear(0.4)
+        fig, (ax1, ax2) = plt.subplots(1, 2)
+        fig2, axes, _ = visualization.draw_jones_ellipse(J, ax=(ax1, ax2))
+        self.assertIs(fig2, fig)
+        self.assertEqual(axes, (ax1, ax2))
+        self.assertGreater(len(ax1.lines), 0)
+        self.assertGreater(len(ax2.lines), 0)
+        other = plt.figure()
+        _, ax_other = plt.subplots()
+        fig3, ax3, _ = visualization.draw_jones_ellipse(J, simple=True, ax=ax1)
+        self.assertIs(ax3, ax1)
+        self.assertIs(fig3, fig)
+        self.assertEqual(len(ax_other.lines), 0)
+        self.assertEqual(len(other.axes), 0)
+
+    def test_partial_polarization_note(self):
+        """Light that is not fully polarized is labelled; fully polarized light is not."""
+        _, _, artists = visualization.draw_stokes_ellipse([1, 0.5, 0, 0])
+        self.assertIn("degree of polarization 0.50", artists["note"].get_text())
+        _, ax, artists = visualization.draw_stokes_ellipse([1, 0, 0, 0], simple=True)
+        self.assertIs(artists["note"], ax.title)
+        self.assertIn("unpolarized", ax.get_title())
+        _, _, artists = visualization.draw_stokes_ellipse([1, 1, 0, 0])
+        self.assertIsNone(artists["note"])
+        _, _, artists = visualization.draw_stokes_field([2, 0, 0, 1])
+        self.assertIn("0.50", artists["note"].get_text())
+        ani = visualization.draw_stokes_animated([2, 0, 0, 1], nframes=2)
+        self.assertIn("0.50", ani.axes[0].figure.get_suptitle())
+        ani._draw_was_started = True  # silence "deleted without rendering" on garbage collection

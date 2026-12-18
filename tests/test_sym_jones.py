@@ -301,5 +301,14 @@ class TestNumericParity(unittest.TestCase):
         self.assertNotIn("nan", sym_jones.interpret(sym_jones.field_right_circular()))
 
 
+class TestSymZeroField(unittest.TestCase):
+    """Zero fields match the numeric module."""
+
+    def test_zero_ellipticity(self):
+        """The ellipticity of a zero field is 0, not NaN."""
+        self.assertEqual(sym_jones.ellipticity(sympy.Matrix([0, 0])), 0)
+        self.assertEqual(sym_jones.ellipticity(sympy.Matrix([1, sympy.I])), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

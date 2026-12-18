@@ -1,10 +1,6 @@
 .. include:: ../README.rst
 
 .. toctree::
-   :maxdepth: 2
-   :titlesonly:
-
-.. toctree::
    :caption: Polarization
    :hidden:
 
@@ -50,7 +46,7 @@
    :hidden:
 
    pypolar
-   
+
 .. toctree::
    :caption: Versions
    :hidden:

@@ -25,8 +25,8 @@ Functions to create Mueller matrix operators::
     * op_rotation(angle)
     * op_quarter_wave_plate(fast_axis_angle)
     * op_half_wave_plate(fast_axis_angle)
-    * op_fresnel_reflection(index_of_refraction, incidence_angle)
-    * op_fresnel_transmission(index_of_refraction, incidence_angle)
+    * op_fresnel_reflection(index_of_refraction, incidence_angle, n_i=1)
+    * op_fresnel_transmission(index_of_refraction, incidence_angle, n_i=1)
 
 Functions to interpret Stokes vectors::
 
@@ -94,7 +94,7 @@ def op_linear_polarizer(theta):
 
 def op_retarder(theta, delta):
     """
-    Mueller matrix operator for an rotated optical retarder.
+    Mueller matrix operator for a rotated optical retarder.
 
     The retarder is rotated around a normal to its surface.
 
@@ -151,7 +151,7 @@ def op_rotation(theta):
 
 def op_quarter_wave_plate(theta):
     """
-    Mueller matrix operator for an quarter-wave plate.
+    Mueller matrix operator for a quarter-wave plate.
 
     Args:
         theta: rotation angle between fast-axis and the horizontal plane [radians]
@@ -177,10 +177,10 @@ def op_half_wave_plate(theta):
     """
     C2 = np.cos(2 * theta)
     S2 = np.sin(2 * theta)
-    qwp = np.array(
+    hwp = np.array(
         [[1, 0, 0, 0], [0, C2**2 - S2**2, 2 * C2 * S2, 0], [0, 2 * C2 * S2, S2 * S2 - C2**2, 0], [0, 0, 0, -1]]
     )
-    return qwp
+    return hwp
 
 
 def op_fresnel_reflection(m, theta, n_i=1):
@@ -406,7 +406,7 @@ def _stokes_to_jones(S):
 
     The sign convention for the Jones vector can be set by calling
     `pypolar.jones.use_alternate_convention(True)`.  The default is to assume that
-    the field is represented by exp(j * omega * t-k * z).
+    the field is represented by exp(j * (omega * t - k * z)).
 
     Args:
         S: Stokes vector.
@@ -448,7 +448,7 @@ def stokes_to_jones(S):
 
     The sign convention for the Jones vector can be set by calling
     `pypolar.jones.use_alternate_convention(True)`.  The default is to assume that
-    the field is represented by exp(j * omega * t-k * z).
+    the field is represented by exp(j * (omega * t - k * z)).
 
     Args:
         S: Single Stokes vector with shape `(4,)` or array with shape `(n, 4)`.
@@ -471,19 +471,36 @@ def mueller_to_jones(M):
     """
     Convert a Mueller matrix to a Jones matrix.
 
-    Theocaris, Matrix Theory of Photoelasticity, eqns 4.70-4.76, 1979
+    Theocaris, Matrix Theory of Photoelasticity, eqns 4.70-4.76, 1979.  The
+    result is unique up to a global phase, chosen so that J[0, 0] is real; it
+    needs J[0, 0] != 0 to fix the other phases.
+
+    Only a non-depolarizing Mueller matrix has an equivalent Jones matrix.
+    The test is tr(M^T M) = 4 M00^2 (Gil and Bernabeu, Optica Acta 32, 259, 1985).
 
     Args:
         M: 4x4 Mueller matrix.
 
     Returns:
         Corresponding 2x2 Jones matrix.
+
+    Raises:
+        ValueError: if M is not 4x4 or is depolarizing
     """
-    M = np.asarray(M)
+    M = np.asarray(M, dtype=float)
+    if M.shape != (4, 4):
+        raise ValueError(f"Mueller matrix must have shape (4, 4), not {M.shape}")
+    excess = np.trace(M.T @ M) - 4 * M[0, 0] ** 2
+    if abs(excess) > 1e-9 * max(1.0, 4 * M[0, 0] ** 2):
+        raise ValueError(
+            "Mueller matrix is depolarizing (tr(M^T M) != 4 M00^2), so it has no equivalent Jones matrix"
+        )
     A = np.empty((2, 2))
     A[0, 0] = np.sqrt((M[0, 0] + M[0, 1] + M[1, 0] + M[1, 1]) / 2)
-    A[0, 1] = np.sqrt((M[0, 0] + M[0, 1] - M[1, 0] - M[1, 1]) / 2)
-    A[1, 0] = np.sqrt((M[0, 0] - M[0, 1] + M[1, 0] - M[1, 1]) / 2)
+    # |J01|^2 = (M00 - M01 + M10 - M11) / 2 and |J10|^2 = (M00 + M01 - M10 - M11) / 2 for the
+    # Mueller matrices of jones_op_to_mueller_op (Theocaris indexes the Jones matrix transposed)
+    A[0, 1] = np.sqrt((M[0, 0] - M[0, 1] + M[1, 0] - M[1, 1]) / 2)
+    A[1, 0] = np.sqrt((M[0, 0] + M[0, 1] - M[1, 0] - M[1, 1]) / 2)
     A[1, 1] = np.sqrt((M[0, 0] - M[0, 1] - M[1, 0] + M[1, 1]) / 2)
 
     theta = np.empty((2, 2))

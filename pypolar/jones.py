@@ -25,8 +25,8 @@ Creating Jones Matrices for polarizing elements::
     * op_rotation(angle)
     * op_quarter_wave_plate(fast_axis_angle)
     * op_half_wave_plate(fast_axis_angle)
-    * op_fresnel_reflection(index_of_refraction, angle)
-    * op_fresnel_transmission(index_of_refraction, angle)
+    * op_fresnel_reflection(index_of_refraction, angle, n_i=1)
+    * op_fresnel_transmission(index_of_refraction, angle, n_i=1)
 
 Interpreting the polarization state::
 
@@ -135,12 +135,12 @@ def op_linear_polarizer(theta):
 
 def op_retarder(theta, delta):
     """
-    Jones matrix operator for an rotated optical retarder.
+    Jones matrix operator for a rotated optical retarder.
 
     The retarder has been rotated around a normal to its surface.
 
     Args:
-        theta: rotation angle between fast - axis and the horizontal plane [radians]
+        theta: rotation angle between fast axis and the horizontal plane [radians]
         delta: phase delay introduced between fast and slow - axes         [radians]
     """
     P = np.exp(+delta / 2 * 1j)
@@ -191,7 +191,7 @@ def op_rotation(theta):
 
 def op_quarter_wave_plate(theta):
     """
-    Jones matrix operator for an rotated quarter - wave plate.
+    Jones matrix operator for a rotated quarter-wave plate.
 
     The QWP had been rotated around a normal to its surface.
 
@@ -300,7 +300,7 @@ def field_vertical():
 
 def field_ellipsometry(tanpsi, Delta):
     """
-    Jones vector for using ellipometer parameters.
+    Jones vector from ellipsometer parameters.
 
     This creates a Jones vector for the specific set of ellipsometry
     parameters tanpsi and Delta.  See Fujiwara table 3.1 for example
@@ -327,9 +327,9 @@ def field_elliptical(azimuth, elliptic_angle, phi_x=0, E_0=1):
     component has phase phi_x.  A positive elliptic_angle gives right-handed light.
 
     Args:
-        azimuth: tilt angle of ellipse from x - axis         [radians]
-        elliptic_angle: arctan(minor - axis / major - axis)  [radians]
-        phi_x: phase for E field in x - direction            [radians]
+        azimuth: tilt angle of ellipse from x-axis           [radians]
+        elliptic_angle: arctan(minor axis / major axis)    [radians]
+        phi_x: phase for E field in x-direction              [radians]
         E_0: amplitude of field
     Returns:
         Jones vector with specified characteristics
@@ -374,12 +374,23 @@ def interpret(J):
         J: Jones vector with two complex entries.
 
     Examples:
-        interpret([1, 1j]) -> "Right circular polarization"
+        >>> print(interpret([1, 1j]))
+        Intensity is 2.000
+        Phase is 90.0°
+        Right circular polarization
 
-        interpret([0.5, 0.5]) -> "Linear polarization at 45.000000 degrees CCW from x-axis"
+        >>> print(interpret([0.5, 0.5]))
+        Intensity is 0.500
+        Phase is 0.0°
+        Linear polarization at 45.0 degrees CCW from x-axis
 
-        interpret(np.array([exp(-1j * pi), exp(-1j * pi / 3)]))
-        -> "Right elliptical polarization" rotated -45° (phase = +120°)
+        >>> print(interpret(np.array([np.exp(-1j * np.pi), np.exp(-1j * np.pi / 3)])))
+        Intensity is 2.000
+        Phase is 120.0°
+        Right elliptical polarization
+            rotated -45.0° with respect to the axes
+            ellipticity angle = 30.0°
+            ellipticity (b/a) = 0.577
 
     Returns:
         Human-readable interpretation string. Malformed or unphysical inputs are
@@ -429,7 +440,7 @@ def interpret(J):
     # test linearity with S3 / S0: ellipticity_angle() takes a square root, which turns
     # round-off of 1e-16 into 1e-8 and would make some linear states look elliptical
     if abs(np.imag(np.conjugate(JI[0]) * JI[1])) < eps * inten:
-        return s + f"Linear polarization at {azi:f} degrees CCW from x - axis"
+        return s + f"Linear polarization at {azi:.1f} degrees CCW from x-axis"
 
     if abs(abs(ell_angle_rad) - np.pi / 4) < eps:
         if ell_angle_rad > 0:
@@ -444,10 +455,10 @@ def interpret(J):
         non_rotated = abs(delta + np.pi / 2) < eps
 
     if non_rotated:
-        s += f"{hand} elliptical polarization, non - rotated\n"
+        s += f"{hand} elliptical polarization, non-rotated\n"
     else:
         s += f"{hand} elliptical polarization\n"
-        s += f"    rotated {azi:.1f}° respect to the axes\n"
+        s += f"    rotated {azi:.1f}° with respect to the axes\n"
 
     return add_ellipticity_metrics(s)
 
@@ -512,7 +523,7 @@ def _ellipticity_handedness(J):
 
 def ellipse_azimuth(J):
     """
-    Return the angle between the major semi - axis and the x - axis.
+    Return the angle between the major semi-axis and the x-axis.
 
     The polarization ellipse is rotated by this angle (called
     the azimuth) relative to the laboratory frame.
@@ -537,9 +548,9 @@ def ellipse_orientation(J):
 
 def ellipse_axes(J):
     """
-    Return the semi - major and semi - minor radii of the ellipse.
+    Return the semi-major and semi-minor radii of the ellipse.
 
-    Twice these values will be the semi - major or semi - minor diameters.
+    Twice these values will be the semi-major or semi-minor diameters.
     """
     J = np.asarray(J)
     Ex0, Ey0 = np.abs(J[..., 0]), np.abs(J[..., 1])
@@ -558,10 +569,10 @@ def ellipticity(J):
     """
     Return the ellipticity of the polarization ellipse.
 
-    This is the ratio of semi - minor to semi - major radii.
+    This is the ratio of semi-minor to semi-major radii.
     The ellipticity is a measure of the fatness of the ellipse.
     The ellipticity can be defined to always be positive.  However
-    negative values can be used to indicate left - handed polarization.
+    negative values can be used to indicate left-handed polarization.
     Thus the ellipticity will range from -1 to 0 to 1 as light moves from
     LCP to Linear Polarization to RCP.
     """
@@ -575,9 +586,9 @@ def ellipticity_angle(J):
     """
     Return the ellipticity angle of the polarization ellipse.
 
-    The tangent of this angle is the ratio of semi - minor:semi - major
+    The tangent of this angle is the ratio of semi-minor:semi-major
     radii.  It is between -pi / 4 ≤ angle ≤ pi / 4.  Positive values
-    are for right–handed ellipticity.  Negative values for left - handed
+    are for right-handed ellipticity.  Negative values for left-handed
     ellipticity.
     """
     a, b = ellipse_axes(J)  # a >= b >= 0
@@ -615,7 +626,7 @@ def polarization_variable(J):
     Return the complex polarization variable, chi.
 
     This reduces the Jones vector to a single complex number and is useful
-    when the amplitude and absolute - phase are of secondary interest.  These
+    when the amplitude and absolute phase are of secondary interest.  These
     are eliminated and chi is representative of the polarization state
     in the complex plane.  It is infinite when Ex is zero.
     """

@@ -3,7 +3,7 @@ A set of basic routines for visualizing polarization.
 
 Functions for drawing the polarization ellipse (sectional pattern)::
 
-   * draw_jones_ellipse(J, simple=False, **kwargs)
+   * draw_jones_ellipse(J, simple=False, ax=None, **kwargs)
    * draw_stokes_ellipse(S, **kwargs)
 
 Functions for drawing 2D and 3D representations::
@@ -60,6 +60,7 @@ import pypolar.fresnel
 import pypolar.mueller
 import pypolar.jones
 import pypolar.poincare as _poincare
+from pypolar.poincare import _styled
 
 draw_empty_sphere = _poincare.draw_empty_sphere
 draw_jones_poincare = _poincare.draw_jones_poincare
@@ -110,9 +111,9 @@ def _draw_optical_axis_3d(J, ax, last=4 * np.pi, **kwargs):
     h_amp, v_amp = abs(J)
     the_max = max(h_amp, v_amp) * 1.1
 
-    ax.plot([0, last * 1.15], [0, 0], [0, 0], "k", **kwargs)
-    ax.plot([0, 0], [-the_max, the_max], [0, 0], "g", **kwargs)
-    ax.plot([0, 0], [0, 0], [-the_max, the_max], "b", **kwargs)
+    ax.plot([0, last * 1.15], [0, 0], [0, 0], **_styled("k", kwargs))
+    ax.plot([0, 0], [-the_max, the_max], [0, 0], **_styled("g", kwargs))
+    ax.plot([0, 0], [0, 0], [-the_max, the_max], **_styled("b", kwargs))
     ax.text(0, 0, the_max * 1.1, "y", ha="center", va="bottom")
     ax.text(0, the_max * 1.1, 0, "x", va="center")
     ax.text(last * 1.2, 0, 0, "z", va="center")
@@ -134,7 +135,7 @@ def _draw_h_field_3d(J, ax, offset, last=4 * np.pi, **kwargs):
     x = t
     y = np.abs(J[0]) * np.cos(t + offset - np.angle(J[0]))
     z = 0
-    ax.plot(x, y, z, ":g", **kwargs)
+    ax.plot(x, y, z, **_styled(":g", kwargs))
 
 
 def _draw_v_field_3d(J, ax, offset, last=4 * np.pi, **kwargs):
@@ -153,7 +154,7 @@ def _draw_v_field_3d(J, ax, offset, last=4 * np.pi, **kwargs):
     x = t
     y = 0 * t
     z = np.abs(J[1]) * np.cos(t + offset - np.angle(J[1]))
-    ax.plot(x, y, z, ":b", **kwargs)
+    ax.plot(x, y, z, **_styled(":b", kwargs))
 
 
 def _draw_total_field_3d(J, ax, offset, last=4 * np.pi, **kwargs):
@@ -172,7 +173,7 @@ def _draw_total_field_3d(J, ax, offset, last=4 * np.pi, **kwargs):
     x = t
     y = np.abs(J[0]) * np.cos(t + offset - np.angle(J[0]))
     z = np.abs(J[1]) * np.cos(t + offset - np.angle(J[1]))
-    ax.plot(x, y, z, "r", **kwargs)
+    ax.plot(x, y, z, **_styled("r", kwargs))
 
 
 def _draw_projected_vector_3d(J, ax, offset, **kwargs):
@@ -191,14 +192,14 @@ def _draw_projected_vector_3d(J, ax, offset, **kwargs):
 
     x1, y1, z1 = 0, y, 0
     x2, y2, z2 = 0, y, z
-    ax.plot([x1, x2], [y1, y2], [z1, z2], "g--", **kwargs)
+    ax.plot([x1, x2], [y1, y2], [z1, z2], **_styled("g--", kwargs))
 
     x1, y1, z1 = 0, 0, z
-    ax.plot([x1, x2], [y1, y2], [z1, z2], "b--", **kwargs)
+    ax.plot([x1, x2], [y1, y2], [z1, z2], **_styled("b--", kwargs))
 
     x1, y1, z1 = 0, 0, 0
-    ax.plot([x1, x2], [y1, y2], [z1, z2], "r", **kwargs)
-    ax.plot([0], [y], [z], "ro", **kwargs)
+    ax.plot([x1, x2], [y1, y2], [z1, z2], **_styled("r", kwargs))
+    ax.plot([0], [y], [z], **_styled("ro", kwargs))
 
 
 def _draw_3D_field(J, ax, offset, **kwargs):
@@ -243,20 +244,20 @@ def _draw_2D_field(J, ax, offset, **kwargs):
     h_phi, v_phi = np.angle(J)
     the_max = max(h_amp, v_amp) * 1.2
 
-    ax.plot([-the_max, the_max], [0, 0], "g", **kwargs)
-    ax.plot([0, 0], [-the_max, the_max], "b", **kwargs)
+    ax.plot([-the_max, the_max], [0, 0], **_styled("g", kwargs))
+    ax.plot([0, 0], [-the_max, the_max], **_styled("b", kwargs))
 
     t = np.linspace(0, 2 * np.pi, 100)
     x = h_amp * np.cos(t + offset - h_phi)
     y = v_amp * np.cos(t + offset - v_phi)
-    ax.plot(x, y, "k", **kwargs)
+    ax.plot(x, y, **_styled("k", kwargs))
 
     x = h_amp * np.cos(offset - h_phi)
     y = v_amp * np.cos(offset - v_phi)
-    ax.plot(x, y, "ro", **kwargs)
-    ax.plot([x, x], [0, y], "g--", **kwargs)
-    ax.plot([0, x], [y, y], "b--", **kwargs)
-    ax.plot([0, x], [0, y], "r", **kwargs)
+    ax.plot(x, y, **_styled("ro", kwargs))
+    ax.plot([x, x], [0, y], **_styled("g--", kwargs))
+    ax.plot([0, x], [y, y], **_styled("b--", kwargs))
+    ax.plot([0, x], [0, y], **_styled("r", kwargs))
 
     ax.set_xlim(-the_max, the_max)
     ax.set_ylim(-the_max, the_max)
@@ -308,12 +309,12 @@ def draw_ellipse_axes(J, ax, **kwargs):
     the_max = _plot_limit(Ex0, Ey0)
 
     ax.set_aspect("equal")
-    ax.plot(xx, yy, "b", **kwargs)
+    ax.plot(xx, yy, **_styled("b", kwargs))
 
     # semi-major diameter
     dx = a * np.cos(alpha)
     dy = a * np.sin(alpha)
-    ax.plot([0, dx], [0, dy], "r", **kwargs)
+    ax.plot([0, dx], [0, dy], **_styled("r", kwargs))
     ax.text(dx / 2, dy / 2, "  a", color="red")
     ax.text(dx / 5, dy / 10, r"$\alpha$", va="center", ha="center")
     s = rf"a={a:.2f}, b={b:.2f}, $\alpha$={float(np.degrees(alpha)):.2f}°"
@@ -323,15 +324,15 @@ def draw_ellipse_axes(J, ax, **kwargs):
     alpha += np.pi / 2
     dx = b * np.cos(alpha)
     dy = b * np.sin(alpha)
-    ax.plot([0, dx], [0, dy], "g", **kwargs)
+    ax.plot([0, dx], [0, dy], **_styled("g", kwargs))
     ax.text(dx / 2, dy / 2, "  b", color="green")
     s = f"b / a={(b / a if a > 0 else 0):.2f}, "
     s += rf"$\chi$={float(np.degrees(pypolar.jones.ellipticity_angle(J))):.2f}°"
     ax.text(0, -1.30 * the_max, s, ha="center")
 
     # draw x and y axes
-    ax.plot([0, 0], [-the_max, the_max], "k", **kwargs)
-    ax.plot([-the_max, the_max], [0, 0], "k", **kwargs)
+    ax.plot([0, 0], [-the_max, the_max], **_styled("k", kwargs))
+    ax.plot([-the_max, the_max], [0, 0], **_styled("k", kwargs))
     ax.set_xlim(-the_max, the_max)
     ax.set_ylim(-the_max, the_max)
     ax.set_xticks([])
@@ -356,15 +357,15 @@ def draw_ellipse_Ex_Ey(J, ax, **kwargs):
 
     the_max = _plot_limit(Ex0, Ey0)
     ax.set_aspect("equal")
-    ax.plot(xx, yy, "b", **kwargs)
-    ax.plot([-Ex0, -Ex0, Ex0, Ex0, -Ex0], [-Ey0, Ey0, Ey0, -Ey0, -Ey0], ":g", **kwargs)
-    ax.plot([-Ex0, Ex0], [-Ey0, Ey0], ":r", **kwargs)
-    ax.plot([0, 0], [-the_max, the_max], "k", **kwargs)
-    ax.plot([-the_max, the_max], [0, 0], "k", **kwargs)
-    ax.text(Ex0, 0, r" $E_{x0}$", va="bottom", ha="left")
-    ax.text(-Ex0, 0, r"$-E_{x0} $", va="bottom", ha="right")
-    ax.text(0, Ey0, r"$E_{y0}$", va="bottom", ha="left")
-    ax.text(0, -Ey0, r"$-E_{y0}$", va="top", ha="left")
+    ax.plot(xx, yy, **_styled("b", kwargs))
+    ax.plot([-Ex0, -Ex0, Ex0, Ex0, -Ex0], [-Ey0, Ey0, Ey0, -Ey0, -Ey0], **_styled(":g", kwargs))
+    ax.plot([-Ex0, Ex0], [-Ey0, Ey0], **_styled(":r", kwargs))
+    ax.plot([0, 0], [-the_max, the_max], **_styled("k", kwargs))
+    ax.plot([-the_max, the_max], [0, 0], **_styled("k", kwargs))
+    ax.text(Ex0, 0, r" $E_{0x}$", va="bottom", ha="left")
+    ax.text(-Ex0, 0, r"$-E_{0x} $", va="bottom", ha="right")
+    ax.text(0, Ey0, r"$E_{0y}$", va="bottom", ha="left")
+    ax.text(0, -Ey0, r"$-E_{0y}$", va="top", ha="left")
     ax.text(Ex0 / 4, 0, r"$\psi$", va="bottom", ha="left")
     ax.set_xlim(-the_max, the_max)
     ax.set_ylim(-the_max, the_max)
@@ -379,13 +380,15 @@ def draw_ellipse_Ex_Ey(J, ax, **kwargs):
     ax.text(0, -1.30 * the_max, s, ha="center")
 
 
-def draw_jones_ellipse(J, simple=False, **kwargs):
+def draw_jones_ellipse(J, simple=False, ax=None, **kwargs):
     """
     Draw a 2D sectional pattern for a Jones vector.
 
     Args:
         J:      Jones vector
         simple: if True then just draw a simple ellipse plot
+        ax:     axis to draw on.  With `simple=True` one axis (default: the
+                current axis); otherwise a pair of axes (default: a new figure).
         **kwargs: style arguments passed to line artists.
 
     Returns:
@@ -401,7 +404,8 @@ def draw_jones_ellipse(J, simple=False, **kwargs):
         t = np.linspace(0, 2 * np.pi, 100)
         xx = Ex0 * np.cos(t + phix)
         yy = Ey0 * np.cos(t + phiy)
-        ax = plt.gca()
+        if ax is None:
+            ax = plt.gca()
         fig = ax.figure
         n_lines = len(ax.lines)
         n_texts = len(ax.texts)
@@ -413,20 +417,24 @@ def draw_jones_ellipse(J, simple=False, **kwargs):
             axis_kwargs["color"] = "black"
         ax.axhline(0, **axis_kwargs)
         ax.axvline(0, **axis_kwargs)
-        ax.plot(xx, yy, "b", **kwargs)
-        ax.plot([-Ex0, Ex0], [-Ey0, Ey0], ":r", **kwargs)
+        ax.plot(xx, yy, **_styled("b", kwargs))
+        ax.plot([-Ex0, Ex0], [-Ey0, Ey0], **_styled(":r", kwargs))
         ax.axis("off")
         ax.text(Ex0 / 4, 0, r"$\psi$", va="bottom", ha="left")
         artists = {"lines": list(ax.lines[n_lines:]), "texts": list(ax.texts[n_texts:])}
         return fig, ax, artists
 
-    fig = plt.figure(figsize=(8, 4))
-    gs = gridspec.GridSpec(1, 2, width_ratios=[1, 1])
-    ax1 = plt.subplot(gs[0])
+    if ax is None:
+        fig = plt.figure(figsize=(8, 4))
+        gs = gridspec.GridSpec(1, 2, width_ratios=[1, 1], figure=fig)
+        ax1 = fig.add_subplot(gs[0])
+        ax2 = fig.add_subplot(gs[1])
+    else:
+        ax1, ax2 = ax
+        fig = ax1.figure
     # a static ellipse is the same for J and conj(J), so the panels take the
     # user's J and their labels (phases, chi) are in the user's convention
     draw_ellipse_axes(J, ax1, **kwargs)
-    ax2 = plt.subplot(gs[1])
     draw_ellipse_Ex_Ey(J, ax2, **kwargs)
     artists = {
         "ax1_lines": list(ax1.lines),
@@ -441,16 +449,41 @@ def draw_stokes_ellipse(S, **kwargs):
     """
     Draw polarization ellipse panels from a Stokes vector.
 
+    Only the polarized part of partially polarized light has an ellipse; a
+    note above the plot gives the degree of polarization when it is below 1.
+
     Args:
         S:      Stokes vector
-        **kwargs: style arguments passed to `draw_jones_ellipse`.
+        **kwargs: arguments passed to `draw_jones_ellipse` (`simple`, `ax` and styles).
 
     Returns:
         tuple: `(fig, ax_or_axes, artists)` as returned by
-        :func:`draw_jones_ellipse`.
+        :func:`draw_jones_ellipse`; `artists["note"]` is the note text or None.
     """
     J = pypolar.mueller.stokes_to_jones(S)
-    return draw_jones_ellipse(J, **kwargs)
+    fig, axes, artists = draw_jones_ellipse(J, **kwargs)
+    target = axes if kwargs.get("simple") else fig
+    artists["note"] = _note_partial_polarization(S, target)
+    return fig, axes, artists
+
+
+def _note_partial_polarization(S, target):
+    """
+    Label a plot of light that is not fully polarized; return the text artist or None.
+
+    `target` is an axis (the note becomes its title) or a figure (its suptitle).
+    """
+    S = np.asarray(S, dtype=float)
+    dop = pypolar.mueller.degree_of_polarization(S)
+    if S[0] <= 0 or dop >= 1 - 1e-9:
+        return None
+    if dop < 1e-12:
+        text = "unpolarized light: there is no polarization ellipse"
+    else:
+        text = f"degree of polarization {dop:.2f}: only the polarized part is drawn"
+    if hasattr(target, "suptitle"):
+        return target.suptitle(text, fontsize="medium")
+    return target.set_title(text, fontsize="small")
 
 
 def draw_jones_field(J, offset=0, **kwargs):
@@ -528,7 +561,9 @@ def draw_stokes_field(S, offset=0, **kwargs):
         For animated output in notebooks, use :func:`draw_stokes_animated`.
     """
     J = pypolar.mueller.stokes_to_jones(S)
-    return draw_jones_field(J, offset, **kwargs)
+    fig, axes, artists = draw_jones_field(J, offset, **kwargs)
+    artists["note"] = _note_partial_polarization(S, fig)
+    return fig, axes, artists
 
 
 def draw_jones_animated(J, nframes=64, **kwargs):
@@ -541,8 +576,8 @@ def draw_jones_animated(J, nframes=64, **kwargs):
         **kwargs: style arguments passed to line artists in each frame.
 
     Returns:
-        matplotlib.animation.FuncAnimation: animation handle. The associated
-        figure and axes are available via `ani._fig` and `ani.axes`.
+        matplotlib.animation.FuncAnimation: animation handle. Its axes are
+        `ani.axes` (3D, 2D); the figure is `ani.axes[0].figure`.
 
     Example:
         Display an animation in Jupyter notebooks::
@@ -601,4 +636,6 @@ def draw_stokes_animated(S, **kwargs):
             ani
     """
     J = pypolar.mueller.stokes_to_jones(S)
-    return draw_jones_animated(J, **kwargs)
+    ani = draw_jones_animated(J, **kwargs)
+    _note_partial_polarization(S, ani.axes[0].figure)
+    return ani

@@ -279,5 +279,21 @@ class TestIndexConvention(unittest.TestCase):
                     self.assertAlmostEqual(complex(sp.N(R(m, th) + T(m, th))), 1)
 
 
+class TestPlainSymbols(unittest.TestCase):
+    """Symbols without assumptions give the numeric values once substituted."""
+
+    def test_matches_numeric_everywhere(self):
+        """Including total internal reflection and absorbing media, with n_i = 1.5."""
+        x, t = sp.symbols("x t")
+        for name in ("r_par_amplitude", "r_per_amplitude", "t_par_amplitude", "t_per_amplitude", "T_par"):
+            expr = getattr(sym_fresnel, name)(x, t, 1.5)
+            for m in (1.0, 2.0, 1.5 - 0.2j, 0.3 - 3j):
+                for theta in (0.3, 1.2):
+                    with self.subTest(name=name, m=m, theta=theta):
+                        value = complex(expr.subs({x: m, t: theta}).evalf())
+                        expected = complex(getattr(fresnel, name)(m, theta, n_i=1.5))
+                        self.assertAlmostEqual(value, expected)
+
+
 if __name__ == "__main__":
     unittest.main()

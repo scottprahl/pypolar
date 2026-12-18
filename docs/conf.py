@@ -23,6 +23,10 @@ extensions = [
     "nbsphinx",
 ]
 
+# pyserial is only in the dev extra; Read the Docs installs the docs extra, so mock it
+# to let autodoc import pypolar.gaertner
+autodoc_mock_imports = ["serial"]
+
 napoleon_use_param = False
 napoleon_use_rtype = False
 numpydoc_show_class_members = False

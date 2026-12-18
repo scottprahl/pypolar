@@ -370,31 +370,47 @@ def interpret(J):
     """
     Interpret a Jones vector.
 
+    The description has these lines:
+
+    * ``Intensity is I``: abs(Ex)**2 + abs(Ey)**2.
+    * ``Phase difference phi_y - phi_x is D°``: angle(Ey) - angle(Ex) in the
+      sign convention in use (see `use_alternate_convention`), between -180°
+      and 180°.
+    * The state: linear, right or left circular, or right or left elliptical.
+      Handedness is physical, so it is the same in both conventions.
+    * For an ellipse, its azimuth (the angle of the major axis, counterclockwise
+      from the x-axis, in (-90°, 90°]), its ellipticity angle (positive for
+      right-handed light) and its signed axis ratio b/a.
+
+    A state within 1e-4 of linear or circular (in S3/S0 or in
+    sqrt(S1**2 + S2**2)/S0) is reported as linear or circular, since the
+    printed numbers could not tell it apart from one.
+
     Args:
         J: Jones vector with two complex entries.
 
     Examples:
         >>> print(interpret([1, 1j]))
-        Intensity is 2.000
-        Phase is 90.0°
+        Intensity is 2
+        Phase difference phi_y - phi_x is 90.0°
         Right circular polarization
 
         >>> print(interpret([0.5, 0.5]))
-        Intensity is 0.500
-        Phase is 0.0°
+        Intensity is 0.5
+        Phase difference phi_y - phi_x is 0.0°
         Linear polarization at 45.0 degrees CCW from x-axis
 
         >>> print(interpret(np.array([np.exp(-1j * np.pi), np.exp(-1j * np.pi / 3)])))
-        Intensity is 2.000
-        Phase is 120.0°
+        Intensity is 2
+        Phase difference phi_y - phi_x is 120.0°
         Right elliptical polarization
-            rotated -45.0° with respect to the axes
+            azimuth = -45.0° CCW from x-axis
             ellipticity angle = 30.0°
             ellipticity (b/a) = 0.577
 
     Returns:
-        Human-readable interpretation string. Malformed or unphysical inputs are
-        reported with diagnostic strings.
+        Human-readable interpretation string. Malformed inputs and a zero field
+        are reported with diagnostic strings.
     """
     try:
         arr = np.asarray(J, dtype=complex)
@@ -412,55 +428,41 @@ def interpret(J):
         return message
 
     inten = intensity(JJ)
-    if inten <= 1e-12:
+    if inten == 0:  # any non-zero field has a polarization state, whatever its units
         message = "Unphysical Jones vector: zero intensity (polarization state is undefined)"
         return message
 
-    # The ellipse helpers report the physical state (right-handed has ellipticity
-    # angle > 0 in either convention).  JI, the vector in the default convention,
-    # is used only to test for a non-rotated ellipse (phase of +/-90 degrees).
+    # Normalized Stokes parameters of the physical state, computed directly from the
+    # field (no square roots, so round-off stays near 1e-16); JI is the vector in the
+    # default convention, where S3 > 0 means right-handed.
     JI = np.conjugate(JJ) if alternate_sign_convention else JJ
+    cross = np.conjugate(JI[0]) * JI[1]
+    s1 = (abs(JI[0]) ** 2 - abs(JI[1]) ** 2) / inten
+    s2 = 2 * np.real(cross) / inten
+    s3 = np.clip(2 * np.imag(cross) / inten, -1, 1)
 
-    eps = 1e-9
-    delta = phase(JI)
-    azi = np.degrees(ellipse_azimuth(JJ))
-    ell = ellipticity(JJ)
-    ell_angle_rad = ellipticity_angle(JJ)
-    ell_angle = np.degrees(ell_angle_rad)
+    tol = 1e-4  # closer than this to linear or circular is indistinguishable in the printout
+    azimuth = round(float(np.degrees(0.5 * np.arctan2(s2, s1))), 1)  # rounded as printed
+    if azimuth <= -90:  # report the azimuth in (-90, 90]
+        azimuth += 180
+    azimuth += 0.0  # turn -0.0 into 0.0
 
-    def add_ellipticity_metrics(text):
-        """Append ellipticity metrics with correct units."""
-        text += f"    ellipticity angle = {ell_angle:.1f}°\n"
-        text += f"    ellipticity (b/a) = {ell:.3f}"
-        return text
+    s = f"Intensity is {inten:.4g}\n"
+    s += f"Phase difference phi_y - phi_x is {np.degrees(phase(JJ)):.1f}°\n"  # in the user's convention
 
-    s = f"Intensity is {inten:.3f}\n"
-    s += f"Phase is {np.degrees(phase(JJ)):.1f}°\n"  # phase is given in the user's convention
+    if abs(s3) < tol:
+        return s + f"Linear polarization at {azimuth:.1f} degrees CCW from x-axis"
 
-    # test linearity with S3 / S0: ellipticity_angle() takes a square root, which turns
-    # round-off of 1e-16 into 1e-8 and would make some linear states look elliptical
-    if abs(np.imag(np.conjugate(JI[0]) * JI[1])) < eps * inten:
-        return s + f"Linear polarization at {azi:.1f} degrees CCW from x-axis"
+    hand = "Right" if s3 > 0 else "Left"
+    if np.hypot(s1, s2) < tol:
+        return s + f"{hand} circular polarization"
 
-    if abs(abs(ell_angle_rad) - np.pi / 4) < eps:
-        if ell_angle_rad > 0:
-            return s + "Right circular polarization"
-        return s + "Left circular polarization"
-
-    if ell_angle_rad > 0:
-        hand = "Right"
-        non_rotated = abs(delta - np.pi / 2) < eps
-    else:
-        hand = "Left"
-        non_rotated = abs(delta + np.pi / 2) < eps
-
-    if non_rotated:
-        s += f"{hand} elliptical polarization, non-rotated\n"
-    else:
-        s += f"{hand} elliptical polarization\n"
-        s += f"    rotated {azi:.1f}° with respect to the axes\n"
-
-    return add_ellipticity_metrics(s)
+    chi = 0.5 * np.arcsin(s3)
+    s += f"{hand} elliptical polarization\n"
+    s += f"    azimuth = {azimuth:.1f}° CCW from x-axis\n"
+    s += f"    ellipticity angle = {np.degrees(chi):.1f}°\n"
+    s += f"    ellipticity (b/a) = {np.tan(chi):.3f}"
+    return s
 
 
 def normalize(J, preserve_global_phase=True):

@@ -198,6 +198,39 @@ def _mueller_numeric_vs_symbolic():
     return check_identity(cases, rtol=1e-12, atol=1e-14, what="mueller agrees with sym_mueller")
 
 
+def _lu_chipman_reference():
+    # Goldstein's Mueller matrix of a diattenuating retarder with amplitude transmittances px, py and
+    # retardance phi: D = (px^2 - py^2) / (px^2 + py^2), retardance |phi|, no depolarization
+    cases = []
+    for px, py in ((1.0, 0.6), (0.9, 0.2), (0.5, 0.5)):
+        for phi in (0.0, 0.7, 2.0, -1.2):
+            a, b = px**2 + py**2, px**2 - py**2
+            c, s_ = 2 * px * py * np.cos(phi), 2 * px * py * np.sin(phi)
+            M = 0.5 * np.array([[a, b, 0, 0], [b, a, 0, 0], [0, 0, c, s_], [0, 0, -s_, c]])
+            p = mueller.lu_chipman_parameters(M)
+            name = f"px={px} py={py} phi={phi}"
+            cases.append((f"D {name}", p["diattenuation"], b / a))
+            cases.append((f"R {name}", p["retardance"], abs(phi)))
+            cases.append((f"Tu {name}", p["transmittance"], a / 2))
+            cases.append((f"depol {name}", p["depolarization_power"], 0.0))
+    for k in (0.0, 0.3, 0.8):  # isotropic depolarizer diag(1, k, k, k) has depolarization power 1 - k
+        power = mueller.lu_chipman_parameters(np.diag([1, k, k, k]))["depolarization_power"]
+        cases.append((f"depolarizer k={k}", power, 1 - k))
+    return check_identity(cases, rtol=1e-12, atol=1e-12, what="Lu-Chipman diattenuation, retardance, depolarization")
+
+
+def _lu_chipman_product():
+    # M = M_Delta M_R M_D for physical (sums of Jones-derived) Mueller matrices
+    rng = np.random.default_rng(11)
+    cases = []
+    for i in range(30):
+        J = [rng.normal(size=(2, 2)) + 1j * rng.normal(size=(2, 2)) for _ in range(1 + i % 3)]
+        M = sum(jones.jones_op_to_mueller_op(Ji) for Ji in J)
+        M_Delta, M_R, M_D = mueller.lu_chipman(M)
+        cases.append((f"matrix {i}", (M_Delta @ M_R @ M_D) / M[0, 0], M / M[0, 0]))
+    return check_identity(cases, rtol=1e-10, atol=1e-12, what="M = M_Delta M_R M_D")
+
+
 def _stokes_jones_roundtrip():
     stokes = [jones.jones_to_stokes(jones.field_elliptical(az, chi)) for az in ANGLES for chi in (-0.6, 0.0, 0.3)]
     return check_roundtrip(mueller.stokes_to_jones, jones.jones_to_stokes, stokes, rtol=1e-12, atol=1e-12)
@@ -255,6 +288,8 @@ def checks():
         Check("reference", "Mueller: Jones-derived matrices agree", _jones_mueller_ops_agree),
         Check("reference", "Mueller: S(J E) = M(J) S(E)", _jones_mueller_propagation_agree),
         Check("reference", "Mueller: numeric agrees with symbolic", _mueller_numeric_vs_symbolic),
+        Check("reference", "Mueller: Lu-Chipman parameters of known elements", _lu_chipman_reference),
+        Check("invariant", "Mueller: Lu-Chipman parts multiply back to M", _lu_chipman_product),
         Check("patch", "Stokes -> Jones -> Stokes round trip", _stokes_jones_roundtrip),
         Check("reference", "Ellipsometry: rho = r_p / r_s", _ellipsometry_rho_definition),
         Check("patch", "Ellipsometry: m -> rho -> m round trip", _ellipsometry_roundtrip),

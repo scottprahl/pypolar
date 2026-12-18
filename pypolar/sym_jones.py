@@ -45,6 +45,7 @@ Converting to Mueller formalism::
     * jones_to_stokes(jones_vector)
 """
 
+import numpy as np
 import sympy
 from pypolar import jones
 from pypolar import sym_fresnel
@@ -324,27 +325,93 @@ def field_components(A, B):
     return J
 
 
+def _definitely_true(expr):
+    """Return True only if SymPy can prove that `expr` is true."""
+    simplified = sympy.simplify(expr)
+    return simplified is True or simplified == sympy.S.true
+
+
+def _angle_text(angle):
+    """Format an angle: in degrees like the numeric output when it has a value, else in radians."""
+    angle = sympy.simplify(angle)
+    if not angle.free_symbols:
+        return f"{float(sympy.deg(angle)) + 0.0:.1f}°"
+    return f"{angle} radians"
+
+
+def _describe_symbolic_state(V):
+    """Describe the polarized part of a symbolic Stokes vector V (4x1); shared with `pypolar.sym_mueller`."""
+    S1, S2, S3 = V[1, 0], V[2, 0], V[3, 0]
+    azimuth = _angle_text(sympy.atan2(S2, S1) / 2)
+    chi = _angle_text(sympy.asin(S3 / sympy.sqrt(sympy.factor(S1**2 + S2**2 + S3**2))) / 2)
+
+    if _definitely_true(sympy.Eq(S3, 0)):
+        return [f"Linear polarization at {azimuth} CCW from x-axis"]
+
+    if _definitely_true(S3 > 0):
+        hand = "Right"
+    elif _definitely_true(S3 < 0):
+        hand = "Left"
+    else:
+        hand = None
+
+    if hand and _definitely_true(sympy.Eq(S1**2 + S2**2, 0)):
+        return [f"{hand} circular polarization"]
+
+    first = f"{hand} elliptical polarization" if hand else "Elliptical polarization (handedness follows the sign of V)"
+    return [first, f"    azimuth = {azimuth} CCW from x-axis", f"    ellipticity angle = {chi}"]
+
+
 def interpret(J):
     """
-    Interpret a Jones vector.
+    Interpret a symbolic Jones vector.
+
+    The description matches `pypolar.jones.interpret`, with exact values:
+
+    * Without symbols, the intensity is exact and the rest is the numeric
+      description from `pypolar.jones.interpret`.
+    * With symbols, the intensity is an expression, the phase difference and
+      the azimuth and ellipticity angle are in degrees when they have a value
+      (else in radians), and the state (linear, circular, handedness) is reported
+      when SymPy can decide it.
 
     Args:
-        J: Jones vector with two entries
+        J: Jones vector with two entries.
+
+    Examples:
+        >>> print(interpret(sympy.Matrix([1, sympy.I])))
+        Intensity is 2
+        Phase difference phi_y - phi_x is 90.0°
+        Right circular polarization
+
+    Returns:
+        Human-readable interpretation string. Malformed inputs and a zero field
+        are reported with diagnostic strings.
     """
     try:
-        j1, j2 = J
-    except (TypeError, ValueError):
-        message = "Jones vector must have two elements"
-        print(message)
-        return message
+        JJ = sympy.Matrix(J)
+    except (TypeError, ValueError, sympy.SympifyError):
+        return "Malformed input: Jones vector must contain two numeric elements"
 
-    JJ = sympy.Matrix([j1, j2])
-    s = f"Intensity is {sympy.simplify(intensity(JJ).trace())}\n"  # pylint: disable=no-member
-    s += f"Phase is {sympy.simplify(phase(JJ))}\n"
-    s += f"Amplitude ratio is {sympy.simplify(amplitude_ratio(JJ))}\n"
-    s += f"Ellipticity angle is {sympy.simplify(ellipticity_angle(JJ))}\n"
-    s += f"Ellipse orientation is {sympy.simplify(ellipse_orientation(JJ))}"
-    return s
+    if len(JJ) != 2:
+        return "Malformed input: Jones vector must have exactly two elements"
+    JJ = JJ.reshape(2, 1).applyfunc(sympy.simplify)
+    if any(value.has(sympy.nan, sympy.zoo, sympy.oo, -sympy.oo) for value in JJ):
+        return "Malformed input: Jones vector contains NaN or infinite values"
+
+    inten = sympy.simplify(sympy.Abs(JJ[0]) ** 2 + sympy.Abs(JJ[1]) ** 2)
+    first = f"Intensity is {inten}"
+
+    if not JJ.free_symbols:  # exact intensity, then the numeric description
+        text = jones.interpret(np.array(JJ.evalf(), dtype=complex).reshape(2))
+        if not text.startswith("Intensity is"):  # a diagnostic
+            return text
+        return "\n".join([first] + text.splitlines()[1:])
+
+    # a field with symbols whose intensity is provably zero has already simplified to [0, 0]
+    lines = [first, f"Phase difference phi_y - phi_x is {_angle_text(phase(JJ))}"]
+    lines += _describe_symbolic_state(jones_to_stokes(JJ))
+    return "\n".join(lines)
 
 
 def intensity(J):

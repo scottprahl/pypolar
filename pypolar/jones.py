@@ -398,7 +398,7 @@ def interpret(J):
         >>> print(interpret([0.5, 0.5]))
         Intensity is 0.5
         Phase difference phi_y - phi_x is 0.0°
-        Linear polarization at 45.0 degrees CCW from x-axis
+        Linear polarization at 45.0° CCW from x-axis
 
         >>> print(interpret(np.array([np.exp(-1j * np.pi), np.exp(-1j * np.pi / 3)])))
         Intensity is 2
@@ -441,28 +441,48 @@ def interpret(J):
     s2 = 2 * np.real(cross) / inten
     s3 = np.clip(2 * np.imag(cross) / inten, -1, 1)
 
-    tol = 1e-4  # closer than this to linear or circular is indistinguishable in the printout
+    s = f"Intensity is {inten:.4g}\n"
+    s += f"Phase difference phi_y - phi_x is {np.degrees(phase(JJ)):.1f}°\n"  # in the user's convention
+    return s + "\n".join(_describe_state(s1, s2, s3))
+
+
+def _describe_state(s1, s2, s3):
+    """
+    Describe fully polarized light from its normalized Stokes parameters.
+
+    Shared by `interpret` here and in `pypolar.mueller`. A state within 1e-4 of
+    linear (abs(s3)) or circular (hypot(s1, s2)) is reported as one, since the
+    printed numbers cannot tell it apart. The azimuth is rounded to 0.1° as
+    printed and then put into (-90°, 90°].
+
+    Args:
+        s1: S1/S0 of the polarized part.
+        s2: S2/S0 of the polarized part.
+        s3: S3/S0 of the polarized part (> 0 for right-handed light).
+
+    Returns:
+        List of description lines.
+    """
+    tol = 1e-4
     azimuth = round(float(np.degrees(0.5 * np.arctan2(s2, s1))), 1)  # rounded as printed
-    if azimuth <= -90:  # report the azimuth in (-90, 90]
+    if azimuth <= -90:
         azimuth += 180
     azimuth += 0.0  # turn -0.0 into 0.0
 
-    s = f"Intensity is {inten:.4g}\n"
-    s += f"Phase difference phi_y - phi_x is {np.degrees(phase(JJ)):.1f}°\n"  # in the user's convention
-
     if abs(s3) < tol:
-        return s + f"Linear polarization at {azimuth:.1f} degrees CCW from x-axis"
+        return [f"Linear polarization at {azimuth:.1f}° CCW from x-axis"]
 
     hand = "Right" if s3 > 0 else "Left"
     if np.hypot(s1, s2) < tol:
-        return s + f"{hand} circular polarization"
+        return [f"{hand} circular polarization"]
 
-    chi = 0.5 * np.arcsin(s3)
-    s += f"{hand} elliptical polarization\n"
-    s += f"    azimuth = {azimuth:.1f}° CCW from x-axis\n"
-    s += f"    ellipticity angle = {np.degrees(chi):.1f}°\n"
-    s += f"    ellipticity (b/a) = {np.tan(chi):.3f}"
-    return s
+    chi = 0.5 * np.arcsin(np.clip(s3, -1, 1))
+    return [
+        f"{hand} elliptical polarization",
+        f"    azimuth = {azimuth:.1f}° CCW from x-axis",
+        f"    ellipticity angle = {np.degrees(chi):.1f}°",
+        f"    ellipticity (b/a) = {np.tan(chi):.3f}",
+    ]
 
 
 def normalize(J, preserve_global_phase=True):

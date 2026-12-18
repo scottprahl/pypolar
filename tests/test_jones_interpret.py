@@ -43,7 +43,7 @@ class TestJonesInterpret(unittest.TestCase):
     def test_interpret_linear_branch(self):
         """Linear states should take the early linear-return path."""
         result = jones.interpret(np.array([1.0, 1.0]))
-        self.assertIn("Linear polarization at 45.0 degrees CCW from x-axis", result)
+        self.assertIn("Linear polarization at 45.0° CCW from x-axis", result)
 
     def test_interpret_equal_magnitudes_right_circular_branch(self):
         """Equal magnitudes with +pi/2 phase difference should report right circular."""
@@ -192,7 +192,7 @@ class TestInterpretNumbers(unittest.TestCase):
         """Linear light at -45 degrees is not reported as +45, and 120 degrees is linear (at -60)."""
         for deg, want in ((45, 45), (-45, -45), (-30, -30), (120, -60), (90, 90)):
             text = jones.interpret(jones.field_linear(np.radians(deg)))
-            self.assertIn(f"Linear polarization at {want:.1f} degrees", text)
+            self.assertIn(f"Linear polarization at {want:.1f}°", text)
 
 
 class TestDocstringExamples(unittest.TestCase):
@@ -212,7 +212,7 @@ class TestInterpretReviewFixes(unittest.TestCase):
         """Weak fields have a polarization state and their intensity is printed, not 0.000."""
         text = jones.interpret([1e-7, 0])
         self.assertIn("Intensity is 1e-14", text)
-        self.assertIn("Linear polarization at 0.0 degrees", text)
+        self.assertIn("Linear polarization at 0.0°", text)
         self.assertIn("Intensity is 2e-10", jones.interpret([1e-5, 1e-5j]))
         self.assertIn("zero intensity", jones.interpret([0, 0]))
 
@@ -220,14 +220,14 @@ class TestInterpretReviewFixes(unittest.TestCase):
         """Azimuths that round to zero print as 0.0, not -0.0."""
         for J in ([1, -1e-17], [1, 1e-17], [1, -1e-9]):
             with self.subTest(J=J):
-                self.assertIn("at 0.0 degrees", jones.interpret(J))
+                self.assertIn("at 0.0°", jones.interpret(J))
 
     def test_azimuth_range(self):
         """Azimuths are reported in (-90, 90] after rounding."""
         for deg, want in ((90, "90.0"), (-89.99, "90.0"), (-89.96, "90.0"), (-89.9, "-89.9"), (-45, "-45.0")):
             with self.subTest(deg=deg):
                 J = jones.field_linear(np.radians(deg))
-                self.assertIn(f"Linear polarization at {want} degrees", jones.interpret(J))
+                self.assertIn(f"Linear polarization at {want}°", jones.interpret(J))
 
     def test_nearly_circular_is_circular(self):
         """Light within 1e-4 of circular, like the Fresnel rhomb output in notebook 08, is called circular."""
@@ -242,7 +242,7 @@ class TestInterpretReviewFixes(unittest.TestCase):
     def test_nearly_linear_is_linear(self):
         """Light within 1e-4 of linear is called linear; further away it is elliptical."""
         nearly_linear = jones.field_elliptical(np.radians(30), 1e-6)
-        self.assertIn("Linear polarization at 30.0 degrees", jones.interpret(nearly_linear))
+        self.assertIn("Linear polarization at 30.0°", jones.interpret(nearly_linear))
         text = jones.interpret(jones.field_elliptical(np.radians(30), 1e-3))
         self.assertIn("Right elliptical polarization", text)
         self.assertIn("azimuth = 30.0° CCW from x-axis", text)

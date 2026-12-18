@@ -1,5 +1,6 @@
 """Unit tests for symbolic Jones vector operations."""
 
+import doctest
 import io
 import unittest
 from contextlib import redirect_stdout
@@ -166,16 +167,15 @@ class TestSymJones(unittest.TestCase):
     def test_interpret_and_convention_toggle(self):
         """Interpret should produce a summary string and convention toggle should conjugate constructors."""
         summary = sym_jones.interpret(sym_jones.field_linear(sympy.pi / 4))
-        self.assertIn("Intensity is", summary)
-        self.assertIn("Phase is", summary)
-        self.assertIn("Ellipse orientation is", summary)
+        self.assertIn("Intensity is 1", summary)
+        self.assertIn("Phase difference phi_y - phi_x is 0.0°", summary)
+        self.assertIn("Linear polarization at 45.0° CCW from x-axis", summary)
 
         buf = io.StringIO()
         with redirect_stdout(buf):
             bad = sym_jones.interpret(sympy.Matrix([1, 2, 3]))
-        self.assertIsInstance(bad, str)
-        self.assertEqual(bad, "Jones vector must have two elements")
-        self.assertIn("Jones vector must have two elements", buf.getvalue())
+        self.assertEqual(bad, "Malformed input: Jones vector must have exactly two elements")
+        self.assertEqual(buf.getvalue(), "")  # returned, not printed, like jones.interpret()
 
         prev = sym_jones.alternate_sign_convention
         try:
@@ -308,6 +308,63 @@ class TestSymZeroField(unittest.TestCase):
         """The ellipticity of a zero field is 0, not NaN."""
         self.assertEqual(sym_jones.ellipticity(sympy.Matrix([0, 0])), 0)
         self.assertEqual(sym_jones.ellipticity(sympy.Matrix([1, sympy.I])), 1)
+
+
+class TestSymInterpretMatchesNumeric(unittest.TestCase):
+    """sym_jones.interpret() follows jones.interpret(), with exact values."""
+
+    def tearDown(self):
+        """Restore the default convention."""
+        sym_jones.use_alternate_convention(False)
+
+    def test_numeric_fields_match(self):
+        """Without symbols, everything after the exact intensity is the numeric description."""
+        fields = (
+            [1, sympy.I],
+            [1, -sympy.I],
+            [1, sympy.I / 2],
+            [sympy.Rational(1, 2), sympy.I],
+            [1, 1],
+            [sympy.exp(-sympy.I * sympy.pi), sympy.exp(-sympy.I * sympy.pi / 3)],
+        )
+        for alt in (False, True):
+            sym_jones.use_alternate_convention(alt)
+            for J in fields:
+                with self.subTest(J=J, alt=alt):
+                    want = jones.interpret(np.array([complex(v) for v in J])).splitlines()[1:]
+                    self.assertEqual(sym_jones.interpret(sympy.Matrix(J)).splitlines()[1:], want)
+
+    def test_exact_intensity_and_diagnostics(self):
+        """The intensity is exact; malformed input and a zero field give the numeric diagnostics."""
+        self.assertIn("Intensity is 5/4", sym_jones.interpret(sympy.Matrix([1, sympy.I / 2])))
+        self.assertIn("zero intensity", sym_jones.interpret(sympy.Matrix([0, 0])))
+        self.assertIn("NaN or infinite", sym_jones.interpret([1, sympy.oo]))
+        self.assertIn("two numeric elements", sym_jones.interpret([object(), 1]))
+
+    def test_symbolic_fields(self):
+        """With symbols, handedness and angles are given when SymPy can decide them."""
+        a = sympy.Symbol("a", positive=True)
+        text = sym_jones.interpret(sympy.Matrix([1, a * sympy.I]))
+        self.assertIn("Intensity is a**2 + 1", text)
+        self.assertIn("Phase difference phi_y - phi_x is 90.0°", text)
+        self.assertIn("Right elliptical polarization", text)
+        self.assertIn("ellipticity angle = asin(2*a/(a**2 + 1))/2 radians", text)
+        sym_jones.use_alternate_convention(True)
+        self.assertIn("Left elliptical polarization", sym_jones.interpret(sympy.Matrix([1, a * sympy.I])))
+        sym_jones.use_alternate_convention(False)
+        self.assertIn("Linear polarization at 0.0°", sym_jones.interpret(sympy.Matrix([a, 0])))
+        self.assertIn("Right circular polarization", sym_jones.interpret(sympy.Matrix([a, a * sympy.I])))
+        delta = sympy.Symbol("delta", real=True)
+        text = sym_jones.interpret(sympy.Matrix([a, a * sympy.exp(sympy.I * delta)]))
+        self.assertIn("handedness follows the sign of V", text)
+        self.assertIn("radians", text)
+
+    def test_docstring_examples(self):
+        """The examples in the docstring are correct."""
+        runner = doctest.DocTestRunner()
+        for test in doctest.DocTestFinder().find(sym_jones.interpret, globs=vars(sym_jones)):
+            runner.run(test)
+        self.assertEqual(runner.summarize(verbose=False).failed, 0)
 
 
 if __name__ == "__main__":

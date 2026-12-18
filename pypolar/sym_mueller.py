@@ -37,15 +37,23 @@ Functions to interpret Stokes vectors::
     * ellipse_axes(stokes_vector)
     * interpret(stokes_vector)
 
+Functions to decompose Mueller matrices (numeric values only)::
+
+    * lu_chipman(mueller_matrix)
+    * lu_chipman_parameters(mueller_matrix)
+
 Functions to convert::
 
     * stokes_to_jones(stokes_vector)
     * mueller_to_jones(mueller_matrix)
 """
 
+import numpy as np
 import sympy
+from pypolar import mueller
 from pypolar import sym_fresnel
 from pypolar import sym_jones
+from pypolar.sym_jones import _definitely_true, _describe_symbolic_state
 
 __all__ = (
     "op_linear_polarizer",
@@ -74,6 +82,8 @@ __all__ = (
     "interpret",
     "stokes_to_jones",
     "mueller_to_jones",
+    "lu_chipman",
+    "lu_chipman_parameters",
 )
 
 
@@ -384,12 +394,6 @@ def ellipse_axes(S):
     return A, B
 
 
-def _definitely_true(expr):
-    """Return True only if SymPy can prove that `expr` is true."""
-    simplified = sympy.simplify(expr)
-    return simplified is True or simplified == sympy.S.true
-
-
 def _to_real_sympy_matrix(x):
     """Convert input to a finite real SymPy matrix or return an error string."""
     try:
@@ -407,65 +411,84 @@ def _to_real_sympy_matrix(x):
 
 
 def _interpret_mueller_matrix(M):
-    """Interpret a 4x4 symbolic Mueller matrix with basic admissibility diagnostics."""
-    lines = ["Detected 4x4 Mueller matrix input.", "Basic physical-admissibility checks (symbolic):"]
+    """Describe a 4x4 symbolic Mueller matrix; a matrix without symbols is checked numerically."""
+    if not M.free_symbols:  # use the numeric description, with Cloude's test
+        return mueller.interpret(np.array(M.evalf(), dtype=float))
+
+    lines = ["Mueller matrix"]
     warnings = []
 
     M00 = sympy.simplify(M[0, 0])
+    lines.append(f"    transmittance for unpolarized light = {M00}")
     if _definitely_true(M00 < 0):
         warnings.append("M[0,0] is negative (negative output intensity for unpolarized input)")
 
-    lines.append(f"M[0,0] = {M00}")
-
     if _definitely_true(sympy.Eq(M00, 0)):
-        D = sympy.oo
-        P = sympy.oo
-        if _definitely_true(sympy.simplify(M.norm()) > 0):
-            warnings.append("M[0,0] is zero while other entries are non-zero")
+        warnings.append("M[0,0] is zero while other entries are non-zero")
     else:
         D = sympy.simplify(sympy.sqrt(M[0, 1] ** 2 + M[0, 2] ** 2 + M[0, 3] ** 2) / sympy.Abs(M00))
         P = sympy.simplify(sympy.sqrt(M[1, 0] ** 2 + M[2, 0] ** 2 + M[3, 0] ** 2) / sympy.Abs(M00))
+        total = sum(value**2 for value in M)
+        index = sympy.simplify(sympy.sqrt(total - M00**2) / (sympy.sqrt(3) * sympy.Abs(M00)))
+        lines.append(f"    diattenuation = {D}")
+        lines.append(f"    polarizance = {P}")
+        lines.append(f"    depolarization index = {index}")
         if _definitely_true(D > 1):
             warnings.append(f"Diattenuation > 1 ({D})")
         if _definitely_true(P > 1):
             warnings.append(f"Polarizance > 1 ({P})")
 
-    lines.append(f"Diattenuation = {sympy.simplify(D)}")
-    lines.append(f"Polarizance = {sympy.simplify(P)}")
-
     if warnings:
-        lines.append("WARNING: matrix is not physically admissible under these checks:")
+        lines.append("WARNING: matrix is not physically realizable:")
         for warning in warnings:
             lines.append(f"  - {warning}")
     else:
-        lines.append("No violations found in necessary symbolic checks.")
-        lines.append("Note: this is not a complete physical-realizability proof.")
-
+        lines.append("No violations found; Cloude's test of realizability needs values for the symbols")
     return "\n".join(lines)
 
 
 def interpret(S):
     """
-    Interpret a symbolic Stokes vector.
+    Interpret a symbolic Stokes vector or Mueller matrix.
 
-    If a 4x4 matrix is passed, report symbolic Mueller-matrix admissibility checks.
+    The description matches `pypolar.mueller.interpret`, with exact values:
+
+    * A Stokes vector without symbols gets I, Q, U, V and the degree of
+      polarization as exact values, followed by the numeric description of the
+      polarization from `pypolar.mueller.interpret`.
+    * A Stokes vector with symbols gets whatever SymPy can decide: whether it is
+      unpolarized, partially or fully polarized, its handedness, and its azimuth
+      and ellipticity angle (in degrees when they have a value, else in radians).
+    * A Mueller matrix without symbols is described by `pypolar.mueller.interpret`,
+      including Cloude's test of physical realizability. With symbols, the
+      transmittance, diattenuation, polarizance and depolarization index are
+      given as expressions, and impossible values are reported when SymPy can
+      prove them.
 
     Args:
-        S: Stokes vector with shape `(4, 1)` or `(1, 4)`, or Mueller matrix with
-            shape `(4, 4)`.
+        S: Stokes vector with shape `(4,)`, `(4, 1)` or `(1, 4)`, or Mueller
+            matrix with shape `(4, 4)`.
+
+    Examples:
+        >>> print(interpret(stokes_linear(sympy.pi / 12)))
+        I = 1
+        Q = sqrt(3)/2
+        U = 1/2
+        V = 0
+        Degree of polarization = 1
+        Fully polarized light
+        Linear polarization at 15.0° CCW from x-axis
 
     Returns:
-        Human-readable interpretation string.
+        Human-readable interpretation string. Malformed inputs and physically
+        impossible Stokes vectors are reported with diagnostic strings.
     """
     M, error = _to_real_sympy_matrix(S)
     if error is not None:
-        print(error)
         return error
 
     if M.shape == (4, 4):
-        summary = _interpret_mueller_matrix(M)
-        print(summary)
-        return summary
+        return _interpret_mueller_matrix(M)
 
     if M.shape == (1, 4):
         V = M.T
@@ -473,66 +496,54 @@ def interpret(S):
         V = M
     else:
         message = (
-            "Malformed input: expected Stokes vector shape (4,1) or (1,4), "
+            "Malformed input: expected Stokes vector shape (4,), (4,1) or (1,4), "
             f"or Mueller matrix shape (4,4), got shape {M.shape}"
         )
-        print(message)
         return message
 
-    S0, S1, S2, S3 = [sympy.simplify(V[i, 0]) for i in range(4)]
+    V = V.applyfunc(sympy.simplify)
+    S0, S1, S2, S3 = V
     pnorm2 = sympy.simplify(S1**2 + S2**2 + S3**2)
+    exact = [f"I = {S0}", f"Q = {S1}", f"U = {S2}", f"V = {S3}"]
+
+    if not V.free_symbols:  # exact values, then the numeric description
+        text = mueller.interpret(np.array(V.evalf(), dtype=float).reshape(4))
+        numeric = text.splitlines()
+        if not numeric[0].startswith("I = "):  # a diagnostic
+            return text
+        if len(numeric) == 5:  # no light
+            return "\n".join(exact + numeric[4:])
+        dop = sympy.simplify(sympy.sqrt(pnorm2) / S0)
+        return "\n".join(exact + [f"Degree of polarization = {dop}"] + numeric[5:])
 
     if _definitely_true(S0 < 0):
-        message = f"Physically impossible Stokes vector: intensity I must be >= 0, got I = {S0}"
-        print(message)
-        return message
+        return f"Physically impossible Stokes vector: intensity I must be >= 0, got I = {S0}"
 
     if _definitely_true(sympy.Eq(S0, 0)) and _definitely_true(pnorm2 > 0):
-        message = "Physically impossible Stokes vector: non-zero polarization components with zero intensity"
-        print(message)
-        return message
+        return "Physically impossible Stokes vector: non-zero polarization components with zero intensity"
 
     if _definitely_true(pnorm2 > S0**2):
-        message = (
+        return (
             "Physically impossible Stokes vector: sqrt(Q^2+U^2+V^2) exceeds I "
             f"(sqrt(Q^2+U^2+V^2)^2 = {pnorm2}, I^2 = {sympy.simplify(S0**2)})"
         )
-        print(message)
-        return message
 
-    if _definitely_true(sympy.Eq(S0, 0)):
-        dop = sympy.Integer(0)
-    else:
-        dop = sympy.simplify(sympy.sqrt(pnorm2) / S0)
-
-    lines = [
-        f"I = {S0}",
-        f"Q = {S1}",
-        f"U = {S2}",
-        f"V = {S3}",
-        f"Degree of polarization = {dop}",
-    ]
-
-    if _definitely_true(sympy.Eq(S0, 0)):
-        lines.append("No light (zero intensity)")
-    elif _definitely_true(sympy.Eq(pnorm2, 0)):
+    Ip = sympy.simplify(sympy.sqrt(sympy.factor(pnorm2)))
+    lines = exact + [f"Degree of polarization = {sympy.simplify(Ip / S0)}"]
+    if _definitely_true(sympy.Eq(pnorm2, 0)):
         lines.append("Unpolarized light")
+        return "\n".join(lines)
+
+    if _definitely_true(sympy.Eq(pnorm2, S0**2)):
+        lines.append("Fully polarized light")
+    elif _definitely_true(pnorm2 < S0**2):
+        unpolarized = sympy.simplify(S0 - Ip)
+        lines.append(f"Partially polarized: polarized intensity = {Ip}, unpolarized intensity = {unpolarized}")
     else:
-        if _definitely_true(sympy.Eq(pnorm2, S0**2)):
-            lines.append("Fully polarized light")
-        elif _definitely_true(pnorm2 < S0**2):
-            lines.append("Partially polarized light")
-        else:
-            lines.append("Polarization type is symbolically undetermined")
+        lines.append("Degree of polarization is undetermined for these symbols")
 
-        psi = sympy.simplify(ellipse_orientation(V))
-        chi = sympy.simplify(ellipticity_angle(V))
-        lines.append(f"Ellipse orientation = {psi}")
-        lines.append(f"Ellipticity angle = {chi}")
-
-    summary = "\n".join(lines)
-    print(summary)
-    return summary
+    lines += _describe_symbolic_state(V)
+    return "\n".join(lines)
 
 
 def stokes_to_jones(S):
@@ -619,3 +630,56 @@ def mueller_to_jones(M):
     if sym_jones.alternate_sign_convention:
         return sympy.conjugate(J)
     return J
+
+
+def _numeric_mueller(M):
+    """Return a SymPy Mueller matrix as a float array, or raise ValueError if it has symbols."""
+    M = sympy.Matrix(M)
+    if M.free_symbols:
+        names = ", ".join(sorted(str(x) for x in M.free_symbols))
+        raise ValueError(
+            f"the Lu-Chipman decomposition needs numeric values; substitute values for {names} with M.subs()"
+        )
+    return np.array(M.evalf(), dtype=float)
+
+
+def lu_chipman(M):
+    """
+    Decompose a Mueller matrix into a depolarizer, a retarder and a diattenuator.
+
+    This is `pypolar.mueller.lu_chipman` for a SymPy matrix. The decomposition
+    needs matrix square roots and inverses, so the matrix must not contain
+    symbols, and the parts are returned with floating-point entries.
+
+    Args:
+        M: 4x4 Mueller matrix with M00 > 0 and no free symbols.
+
+    Returns:
+        Tuple (M_Delta, M_R, M_D) of 4x4 SymPy matrices with M = M_Delta * M_R * M_D.
+
+    Raises:
+        ValueError: if M contains symbols, is not 4x4 or has M00 <= 0.
+    """
+    return tuple(sympy.Matrix(part) for part in mueller.lu_chipman(_numeric_mueller(M)))
+
+
+def lu_chipman_parameters(M):
+    """
+    Return the properties of the three parts of the Lu-Chipman decomposition.
+
+    This is `pypolar.mueller.lu_chipman_parameters` for a SymPy matrix without
+    symbols. Scalars are SymPy Floats and vectors are 3x1 SymPy matrices.
+
+    Args:
+        M: 4x4 Mueller matrix with M00 > 0 and no free symbols.
+
+    Returns:
+        Dict with the entries described in `pypolar.mueller.lu_chipman_parameters`.
+
+    Raises:
+        ValueError: if M contains symbols, is not 4x4 or has M00 <= 0.
+    """
+    params = mueller.lu_chipman_parameters(_numeric_mueller(M))
+    return {
+        key: sympy.Matrix(value) if np.ndim(value) else sympy.Float(float(value)) for key, value in params.items()
+    }

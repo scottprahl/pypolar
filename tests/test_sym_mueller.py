@@ -1,5 +1,6 @@
 """Unit tests for symbolic Mueller/Stokes vector operations."""
 
+import doctest
 import io
 import unittest
 from contextlib import redirect_stdout
@@ -176,7 +177,7 @@ class TestSymMuellerInterpret(unittest.TestCase):
         self.assertIn("I = 1", summary)
         self.assertIn("Degree of polarization = 1", summary)
         self.assertIn("Fully polarized light", summary)
-        self.assertIn("Ellipse orientation =", summary)
+        self.assertIn("Linear polarization at 0.0° CCW from x-axis", summary)
 
     def test_interpret_rejects_malformed_and_unphysical_inputs(self):
         """Interpret should report malformed shape and unphysical numeric vectors."""
@@ -192,8 +193,8 @@ class TestSymMuellerInterpret(unittest.TestCase):
         """Interpret should provide matrix admissibility diagnostics for 4x4 input."""
         with redirect_stdout(io.StringIO()):
             summary = sym_mueller.interpret(sympy.eye(4))
-        self.assertIn("Detected 4x4 Mueller matrix input.", summary)
-        self.assertIn("No violations found in necessary symbolic checks.", summary)
+        self.assertIn("Mueller matrix", summary)
+        self.assertIn("Physically realizable", summary)
 
 
 class TestSymbolicInterpretEdgeCases(unittest.TestCase):
@@ -316,6 +317,130 @@ class TestSymMuellerToJonesCheck(unittest.TestCase):
         M = jones.jones_op_to_mueller_op(np.array([[1, 0.5j], [0.2, 0.7]]))
         J = np.array(sympy.Matrix(sym_mueller.mueller_to_jones(sympy.Matrix(M))).evalf(), dtype=complex)
         np.testing.assert_allclose(J, mueller.mueller_to_jones(M), atol=1e-12)
+
+
+class TestSymInterpretMatchesNumeric(unittest.TestCase):
+    """sym_mueller.interpret() follows mueller.interpret(), with exact values."""
+
+    def test_no_printing(self):
+        """Like mueller.interpret(), the symbolic version returns its text without printing it."""
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            sym_mueller.interpret(sym_mueller.stokes_horizontal())
+            sym_mueller.interpret(sympy.eye(4))
+            sym_mueller.interpret([1, 2, 3])
+        self.assertEqual(buf.getvalue(), "")
+
+    def test_numeric_vectors_match(self):
+        """Without symbols, the description after the exact values is the numeric one."""
+        vectors = (
+            [1, 0, 0, 0],
+            [2, sympy.Rational(3, 5), 0, sympy.Rational(4, 5)],
+            [1, 0, 0, -1],
+            [1, sympy.Rational(1, 2), 0, 0],
+            [0, 0, 0, 0],
+            [1, 2, 0, 0],
+        )
+        for S in vectors:
+            with self.subTest(S=S):
+                sym_text = sym_mueller.interpret(S).splitlines()
+                num_text = mueller.interpret(np.array(S, dtype=float)).splitlines()
+                if num_text[0].startswith("I = "):
+                    self.assertEqual(sym_text[5:], num_text[5:])
+                else:
+                    self.assertEqual(sym_text, num_text)
+
+    def test_exact_values(self):
+        """Stokes parameters and the degree of polarization are exact."""
+        text = sym_mueller.interpret(sym_mueller.stokes_linear(sympy.pi / 12))
+        self.assertIn("Q = sqrt(3)/2", text)
+        self.assertIn("Linear polarization at 15.0° CCW from x-axis", text)
+        self.assertIn("Degree of polarization = 1/2", sym_mueller.interpret([2, 0, 0, 1]))
+
+    def test_numeric_matrices_use_cloude(self):
+        """A matrix without symbols gets the numeric description, including Cloude's test."""
+        self.assertIn("negative eigenvalue -0.5 (Cloude's test)", sym_mueller.interpret(sympy.diag(1, 1, 1, -1)))
+        self.assertEqual(
+            sym_mueller.interpret(sym_mueller.op_linear_polarizer(sympy.pi / 6)),
+            mueller.interpret(mueller.op_linear_polarizer(np.pi / 6)),
+        )
+        self.assertIn("Zero matrix", sym_mueller.interpret(sympy.zeros(4, 4)))
+
+    def test_symbolic_matrix(self):
+        """A matrix with symbols gets its properties as expressions."""
+        theta = sympy.Symbol("theta", real=True)
+        text = sym_mueller.interpret(sym_mueller.op_linear_polarizer(theta))
+        self.assertIn("transmittance for unpolarized light = 1/2", text)
+        self.assertIn("diattenuation = 1", text)
+        self.assertIn("depolarization index = 1", text)
+        self.assertIn("Cloude's test of realizability needs values for the symbols", text)
+
+    def test_symbolic_vectors(self):
+        """Handedness, circular light and angles are reported when SymPy can decide them."""
+        x = sympy.Symbol("x", positive=True)
+        theta = sympy.Symbol("theta", real=True)
+        self.assertIn("Right circular polarization", sym_mueller.interpret([1, 0, 0, x]))
+        text = sym_mueller.interpret([1, 0, x / 2, -x / 2])
+        self.assertIn("Left elliptical polarization", text)
+        self.assertIn("azimuth = 45.0° CCW from x-axis", text)
+        self.assertIn("ellipticity angle = -22.5°", text)
+        text = sym_mueller.interpret([1, sympy.cos(theta) / 2, 0, sympy.sin(theta) / 2])
+        self.assertIn("handedness follows the sign of V", text)
+        self.assertIn("radians", text)
+        self.assertIn("Partially polarized: polarized intensity = 1/2, unpolarized intensity = 1/2", text)
+
+    def test_symbolic_diagnostics(self):
+        """Impossible symbolic vectors and matrices are reported when SymPy can prove it."""
+        x = sympy.Symbol("x", positive=True)
+        self.assertIn("intensity I must be >= 0", sym_mueller.interpret([-x, 0, 0, 0]))
+        self.assertIn("zero intensity", sym_mueller.interpret([0, x, 0, 0]))
+        self.assertIn("exceeds I", sym_mueller.interpret([x, 2 * x, 0, 0]))
+        self.assertIn("Unpolarized light", sym_mueller.interpret([x, 0, 0, 0]))
+        theta = sympy.Symbol("theta", real=True)
+        text = sym_mueller.interpret(sym_mueller.stokes_linear(theta))
+        self.assertIn("Fully polarized light", text)
+        self.assertIn("Linear polarization at", text)
+        self.assertIn("M[0,0] is negative", sym_mueller.interpret(-x * sympy.eye(4)))
+        self.assertIn("M[0,0] is zero while other entries are non-zero", sym_mueller.interpret(sympy.diag(0, x, 0, 0)))
+        D = sympy.Matrix([[x, 2 * x, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]])
+        self.assertIn("Diattenuation > 1", sym_mueller.interpret(D))
+        self.assertIn("Polarizance > 1", sym_mueller.interpret(D.T))
+
+    def test_docstring_examples(self):
+        """The examples in the docstring are correct."""
+        runner = doctest.DocTestRunner()
+        for test in doctest.DocTestFinder().find(sym_mueller.interpret, globs=vars(sym_mueller)):
+            runner.run(test)
+        self.assertEqual(runner.summarize(verbose=False).failed, 0)
+
+
+class TestSymLuChipman(unittest.TestCase):
+    """sym_mueller.lu_chipman() agrees with mueller.lu_chipman() for numeric matrices."""
+
+    def test_agrees_with_numeric(self):
+        """Parts and parameters match the numeric decomposition."""
+        M = sym_mueller.op_rotation(sympy.pi / 9) * sym_mueller.op_retarder(sympy.pi / 6, sympy.pi / 3)
+        M = M * sym_mueller.op_attenuator(sympy.Rational(1, 2))
+        Mn = np.array(M.evalf(), dtype=float)
+        for got, want in zip(sym_mueller.lu_chipman(M), mueller.lu_chipman(Mn)):
+            self.assertIsInstance(got, sympy.Matrix)
+            np.testing.assert_allclose(np.array(got, dtype=float), want, atol=1e-14)
+        params = sym_mueller.lu_chipman_parameters(M)
+        for key, want in mueller.lu_chipman_parameters(Mn).items():
+            got = params[key]
+            if np.ndim(want):
+                self.assertEqual(got.shape, (3, 1))
+            else:
+                self.assertIsInstance(got, sympy.Float)
+            np.testing.assert_allclose(np.array(got, dtype=float).reshape(np.shape(want)), want, atol=1e-14)
+
+    def test_symbols_rejected(self):
+        """A matrix with symbols raises ValueError naming them."""
+        theta = sympy.Symbol("theta", real=True)
+        with self.assertRaisesRegex(ValueError, "theta"):
+            sym_mueller.lu_chipman(sym_mueller.op_linear_polarizer(theta))
+        with self.assertRaisesRegex(ValueError, "theta"):
+            sym_mueller.lu_chipman_parameters(sym_mueller.op_linear_polarizer(theta))
 
 
 if __name__ == "__main__":

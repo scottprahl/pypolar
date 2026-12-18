@@ -37,6 +37,11 @@ Functions to interpret Stokes vectors::
     * ellipse_axes(stokes_vector)
     * interpret(stokes_vector)
 
+Functions to decompose Mueller matrices::
+
+    * lu_chipman(mueller_matrix)
+    * lu_chipman_parameters(mueller_matrix)
+
 Functions to convert::
 
     * stokes_to_jones(stokes_vector)
@@ -74,6 +79,8 @@ __all__ = (
     "stokes_to_jones",
     "mueller_to_jones",
     "interpret",
+    "lu_chipman",
+    "lu_chipman_parameters",
 )
 
 
@@ -515,13 +522,184 @@ def mueller_to_jones(M):
     return JJ
 
 
+def _rotation_axis(m):
+    """
+    Return the retardance and fast-axis Stokes direction of a 3x3 retarder block.
+
+    The block of `op_retarder(theta, delta)` gives delta and
+    (cos(2 theta), sin(2 theta), 0). A retardance near pi, where the
+    antisymmetric part vanishes, is handled with (m + I) / 2 = a a^T.
+    """
+    R = np.arccos(np.clip((np.trace(m) - 1) / 2, -1, 1))
+    v = np.array([m[1, 2] - m[2, 1], m[2, 0] - m[0, 2], m[0, 1] - m[1, 0]])
+    if R < 1e-12:
+        return 0.0, np.zeros(3)
+    if np.sin(R) > 1e-6:
+        return R, v / (2 * np.sin(R))
+    B = (m + np.eye(3)) / 2
+    k = np.argmax(np.diag(B))
+    axis = B[:, k] / np.sqrt(B[k, k])
+    if np.linalg.norm(v) > 1e-9:  # just short of pi: the antisymmetric part still gives the sign
+        sign = np.sign(np.dot(axis, v))
+    else:  # exactly pi: a and -a are the same retarder; make the first non-zero component positive
+        sign = np.sign(axis[np.argmax(np.abs(axis) > 1e-9)])
+    return R, sign * axis / np.linalg.norm(axis)
+
+
+def _rotation_between(u, w):
+    """Return the smallest 3x3 rotation taking unit vector u to unit vector w."""
+    c = np.dot(u, w)
+    if c < -1 + 1e-12:  # opposite: turn by pi about any axis perpendicular to u
+        n = np.cross(u, [1.0, 0, 0] if abs(u[0]) < 0.9 else [0, 1.0, 0])
+        n /= np.linalg.norm(n)
+        return 2 * np.outer(n, n) - np.eye(3)
+    v = np.cross(u, w)
+    K = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    return np.eye(3) + K + K @ K / (1 + c)
+
+
+def lu_chipman(M):
+    """
+    Decompose a Mueller matrix into a depolarizer, a retarder and a diattenuator.
+
+    Lu and Chipman, "Interpretation of Mueller matrices based on polar
+    decomposition," J. Opt. Soc. Am. A 13, 1106-1113 (1996). The matrix is
+    written as M = M_Delta @ M_R @ M_D: light passes through the diattenuator
+    M_D first, then the retarder M_R, then the depolarizer M_Delta. The
+    transmittance M00 is kept in M_D.
+
+    When M is an ideal polarizer followed by other elements (diattenuation 1),
+    the decomposition is not unique. The retarder is then the smallest rotation
+    of the Poincare sphere that takes the transmitted state to the output state,
+    and the depolarizer reduces the degree of polarization to that of the output.
+
+    Args:
+        M: 4x4 Mueller matrix with M00 > 0.
+
+    Returns:
+        Tuple (M_Delta, M_R, M_D) of 4x4 arrays.
+
+    Raises:
+        ValueError: if M is not a 4x4 real matrix with M00 > 0.
+    """
+    MM = np.asarray(M, dtype=float)
+    if MM.shape != (4, 4):
+        raise ValueError(f"Mueller matrix must have shape (4, 4), got {MM.shape}")
+    Tu = MM[0, 0]
+    if not Tu > 0:
+        raise ValueError("Mueller matrix must have M00 > 0")
+    Mn = MM / Tu
+
+    # diattenuator
+    Dv = Mn[0, 1:]
+    D = np.linalg.norm(Dv)
+    Dhat = Dv / D if D > 0 else np.zeros(3)
+    root = np.sqrt(max(1 - D**2, 0))
+    mD = root * np.eye(3) + (1 - root) * np.outer(Dhat, Dhat)
+    MD = np.eye(4)
+    MD[0, 1:] = Dv
+    MD[1:, 0] = Dv
+    MD[1:, 1:] = mD
+
+    if root > 1e-6:
+        Mp = Mn @ np.linalg.inv(MD)
+        P_delta = Mp[1:, 0]
+        m_prime = Mp[1:, 1:]
+        # polar decomposition m' = m_Delta m_R with m_R a proper rotation (Lu-Chipman's sign rule)
+        U, sigma, Vt = np.linalg.svd(m_prime)
+        if np.linalg.det(m_prime) < -1e-9:
+            mR = -(U @ Vt)
+            m_delta = -(U @ np.diag(sigma) @ U.T)
+        else:
+            d = np.sign(np.linalg.det(U @ Vt))
+            mR = U @ np.diag([1, 1, d]) @ Vt
+            m_delta = U @ np.diag(sigma * [1, 1, d]) @ U.T
+    else:  # ideal polarizer first: only the output state for Dhat is defined
+        Pv = Mn[1:, 0]
+        P = np.linalg.norm(Pv)
+        mR = _rotation_between(Dhat, Pv / P) if P > 1e-12 else np.eye(3)
+        m_delta = P * np.eye(3)
+        P_delta = np.zeros(3)
+
+    M_R = np.eye(4)
+    M_R[1:, 1:] = mR
+    M_Delta = np.eye(4)
+    M_Delta[1:, 0] = P_delta
+    M_Delta[1:, 1:] = (m_delta + m_delta.T) / 2
+    return M_Delta, M_R, Tu * MD
+
+
+def lu_chipman_parameters(M):
+    """
+    Return the properties of the three parts of the Lu-Chipman decomposition.
+
+    See `lu_chipman`. Angles are in radians. Stokes directions are unit
+    3-vectors (S1, S2, S3); linear states lie in the S1-S2 plane.
+
+    Args:
+        M: 4x4 Mueller matrix with M00 > 0.
+
+    Returns:
+        Dict with these entries:
+
+        * ``transmittance``: M00, the transmittance for unpolarized light.
+        * ``diattenuation``: D, between 0 and 1.
+        * ``diattenuation_vector``: D times the Stokes direction of the state
+          with the highest transmittance.
+        * ``retardance``: total retardance R, between 0 and pi.
+        * ``retardance_vector``: R times the Stokes direction of the fast
+          eigenpolarization; `op_retarder(theta, delta)` gives
+          delta * (cos(2 theta), sin(2 theta), 0).
+        * ``linear_retardance``: delta of the linear retarder when the
+          retarder is written as a rotator after a linear retarder.
+        * ``fast_axis``: azimuth of that linear retarder's fast axis, in (-pi/2, pi/2].
+          At a retardance of exactly pi the fast and slow axes give the same
+          Mueller matrix; the one in (-pi/4, pi/4] is reported.
+        * ``optical_rotation``: angle the rotator turns the polarization,
+          counterclockwise positive (`op_rotation(theta)` gives -theta).
+        * ``depolarization_power``: 1 - abs(tr(m_Delta)) / 3, 0 for no depolarization.
+        * ``depolarizer_polarizance``: polarizance vector of the depolarizer.
+
+    Raises:
+        ValueError: if M is not a 4x4 real matrix with M00 > 0.
+    """
+    M_Delta, M_R, M_D = lu_chipman(M)
+    Tu = M_D[0, 0]
+    Dv = M_D[0, 1:] / Tu
+    mR = M_R[1:, 1:]
+
+    R, axis = _rotation_axis(mR)
+
+    # retarder = rotator (rotates the polarization by psi) after a linear retarder
+    # mR = op_rotation(phi / 2) m_delta; phi is undefined (taken as 0) when the linear retardance is pi
+    y, x = mR[0, 1] - mR[1, 0], mR[0, 0] + mR[1, 1]
+    phi = np.arctan2(y, x) if np.hypot(x, y) > 1e-9 else 0.0
+    rot = np.array([[np.cos(phi), np.sin(phi), 0], [-np.sin(phi), np.cos(phi), 0], [0, 0, 1]])
+    delta, lin_axis = _rotation_axis(rot.T @ mR)
+    fast = 0.5 * np.arctan2(lin_axis[1], lin_axis[0])
+    fast = np.pi / 2 - (np.pi / 2 - fast) % np.pi + 0.0  # into (-pi/2, pi/2]
+
+    return {
+        "transmittance": Tu,
+        "diattenuation": np.linalg.norm(Dv),
+        "diattenuation_vector": Dv,
+        "retardance": R,
+        "retardance_vector": R * axis,
+        "linear_retardance": delta,
+        "fast_axis": fast,
+        "optical_rotation": -phi / 2 + 0.0,
+        "depolarization_power": float(np.clip(1 - abs(np.trace(M_Delta[1:, 1:])) / 3, 0, 1)),
+        "depolarizer_polarizance": M_Delta[1:, 0],
+    }
+
+
 def _to_real_array(x, eps=1e-12):
     """Convert input to a finite real numpy array or return an error message."""
     arr = np.asarray(x)
 
     if np.iscomplexobj(arr):
-        imag_max = np.max(np.abs(arr.imag))
-        if imag_max > eps:
+        imag_max = np.max(np.abs(arr.imag), initial=0)
+        if imag_max > eps * np.max(np.abs(arr), initial=0):  # relative, so any units work
             return None, "input has non-zero imaginary parts; Mueller/Stokes quantities must be real"
         arr = arr.real
 
@@ -536,26 +714,52 @@ def _to_real_array(x, eps=1e-12):
     return arr, None
 
 
+# Pauli matrices in the order of the Stokes parameters (S0, S1, S2, S3)
+_PAULI = (
+    np.eye(2),
+    np.array([[1, 0], [0, -1]]),
+    np.array([[0, 1], [1, 0]]),
+    np.array([[0, -1j], [1j, 0]]),
+)
+
+
+def _coherency_matrix(M):
+    """
+    Return Cloude's 4x4 Hermitian coherency matrix of a Mueller matrix.
+
+    A Mueller matrix is physically realizable (a sum of non-depolarizing
+    Mueller matrices) only if all eigenvalues of this matrix are non-negative.
+    A non-depolarizing matrix has exactly one non-zero eigenvalue.
+    """
+    return sum(M[a, b] * np.kron(_PAULI[a], np.conjugate(_PAULI[b])) for a in range(4) for b in range(4)) / 4
+
+
 def _interpret_mueller_matrix(M):
-    """Interpret a 4x4 Mueller matrix with basic physical-admissibility checks."""
-    eps = 1e-12
+    """Describe a 4x4 Mueller matrix and check that it is physically realizable."""
     MM = np.asarray(M, dtype=float)  # interpret() has already validated shape and values
+    lines = ["Mueller matrix"]
 
-    lines = ["Detected 4x4 Mueller matrix input.", "Basic physical-admissibility checks:"]
+    scale = np.max(np.abs(MM))
+    if scale == 0:
+        lines.append("Zero matrix: blocks all light")
+        return "\n".join(lines)
+    eps = 1e-9 * scale  # round-off, relative to the size of the matrix
+
     warnings = []
-
     M00 = MM[0, 0]
     if M00 < -eps:
         warnings.append("M[0,0] is negative (negative output intensity for unpolarized input)")
 
     if abs(M00) <= eps:
-        if np.linalg.norm(MM) > eps:
-            warnings.append("M[0,0] is zero while other entries are non-zero")
-        D = np.inf
-        P = np.inf
+        warnings.append("M[0,0] is zero while other entries are non-zero")
     else:
         D = np.linalg.norm(MM[0, 1:]) / abs(M00)
         P = np.linalg.norm(MM[1:, 0]) / abs(M00)
+        index = np.sqrt(max(np.sum(MM**2) - M00**2, 0)) / (np.sqrt(3) * abs(M00))
+        lines.append(f"    transmittance for unpolarized light = {M00:.4g}")
+        lines.append(f"    diattenuation = {D:.4f}")
+        lines.append(f"    polarizance = {P:.4f}")
+        lines.append(f"    depolarization index = {index:.4f}")
         if D > 1 + 1e-9:
             warnings.append(f"Diattenuation > 1 (||row0[1:]|| / |M00| = {D:.3f})")
         if P > 1 + 1e-9:
@@ -573,39 +777,149 @@ def _interpret_mueller_matrix(M):
     violating_states = []
     for name, Sin in test_states.items():
         Sout = MM @ Sin
-        Iout = Sout[0]
-        pnorm = np.linalg.norm(Sout[1:])
-        if Iout < -eps or pnorm > Iout + 1e-9:
+        if Sout[0] < -eps or np.linalg.norm(Sout[1:]) > Sout[0] + eps:
             violating_states.append(name)
-
     if violating_states:
         warnings.append(f"maps valid test states to unphysical outputs ({', '.join(violating_states)})")
 
+    eigenvalues = np.linalg.eigvalsh(_coherency_matrix(MM))
+    if eigenvalues[0] < -eps:
+        warnings.append(f"coherency matrix has a negative eigenvalue {eigenvalues[0]:.4g} (Cloude's test)")
+
     if warnings:
-        lines.append("WARNING: matrix is not physically admissible under these checks:")
+        lines.append("WARNING: matrix is not physically realizable:")
         for warning in warnings:
             lines.append(f"  - {warning}")
-    else:
-        lines.append("No violations found in necessary checks.")
-        lines.append("Note: this is not a complete physical-realizability proof.")
+        return "\n".join(lines)
 
+    lines.append("Physically realizable: its coherency matrix has no negative eigenvalues (Cloude's test)")
+    if round(index, 4) == 1:
+        lines.append("Non-depolarizing: equivalent to a Jones matrix")
+    else:
+        lines.append("Depolarizing")
+    lines += _describe_lu_chipman(MM)
     return "\n".join(lines)
+
+
+def _describe_lu_chipman(M):
+    """Describe the diattenuator, retarder and depolarizer of the Lu-Chipman decomposition."""
+    p = lu_chipman_parameters(M)
+    lines = ["Lu-Chipman decomposition (diattenuator, then retarder, then depolarizer):"]
+
+    D = p["diattenuation"]
+    if round(D, 4) == 0:
+        lines.append("    diattenuator: none")
+    else:
+        lines.append(f"    diattenuator (D = {D:.4f}) transmits best:")
+        state = pypolar.jones._describe_state(*(p["diattenuation_vector"] / D))  # pylint: disable=protected-access
+        lines += ["        " + line for line in state]
+
+    R = np.degrees(p["retardance"])
+    if round(R, 1) == 0:
+        lines.append("    retarder: none")
+    else:
+        lines.append(f"    retarder: retardance = {R:.1f}°")
+        delta = np.degrees(p["linear_retardance"])
+        rotation = np.degrees(p["optical_rotation"])
+        if round(delta, 1) != 0:
+            fast = round(float(np.degrees(p["fast_axis"])), 1) + 0.0
+            lines.append(f"        linear retardance = {delta:.1f}°, fast axis at {fast:.1f}° CCW from x-axis")
+        if round(rotation, 1) != 0:
+            lines.append(f"        optical rotation = {rotation:.1f}°")
+        if round(D, 4) == 1:
+            lines.append("        (after an ideal polarizer the retarder is not unique; the smallest is shown)")
+
+    power = p["depolarization_power"]
+    if round(power, 4) == 0:
+        lines.append("    depolarizer: none")
+    else:
+        lines.append(f"    depolarizer: depolarization power = {power:.4f}")
+    return lines
 
 
 def interpret(S):
     """
-    Interpret a Stokes vector.
+    Interpret a Stokes vector or a Mueller matrix.
 
-    If a 4x4 array is passed, run basic Mueller-matrix admissibility checks.
+    For a Stokes vector (shape `(4,)`, `(4, 1)` or `(1, 4)`) the description has
+    the four Stokes parameters, the degree of polarization, whether the light is
+    unpolarized, partially polarized (with the polarized and unpolarized
+    intensities) or fully polarized, and the state of the polarized part as in
+    `pypolar.jones.interpret`: linear, right or left circular, or right or left
+    elliptical with its azimuth (counterclockwise from the x-axis, in
+    (-90°, 90°]), ellipticity angle (positive for right-handed light) and signed
+    axis ratio b/a. A state within 1e-4 of linear or circular is reported as such,
+    and "unpolarized" and "fully polarized" agree with the degree of polarization
+    printed to four decimals.
+
+    For a Mueller matrix (shape `(4, 4)`) the description has the transmittance
+    for unpolarized light (M00), the diattenuation, the polarizance and the
+    Gil-Bernabeu depolarization index (1 for a matrix without depolarization),
+    and whether the matrix is physically realizable: its Cloude coherency matrix
+    must have no negative eigenvalues, its diattenuation and polarizance must
+    not exceed 1, and it must map valid test states to valid states. A
+    realizable matrix is then described by its Lu-Chipman decomposition (see
+    `lu_chipman_parameters`): the state the diattenuator transmits best, the
+    retardance (split into a linear retarder with its fast axis and an optical
+    rotation) and the depolarization power.
+
+    Round-off tolerances are relative to the largest entry, so any units work.
 
     Args:
-        S: Stokes vector with shape `(4,)` or Mueller matrix with shape `(4, 4)`.
+        S: Stokes vector or Mueller matrix.
 
     Examples:
-        interpret([1, 0, 0, 0]) -> "Unpolarized light"
+        >>> print(interpret([1, 0, 0, 0]))
+        I = 1
+        Q = 0
+        U = 0
+        V = 0
+        Degree of polarization = 0.0000
+        Unpolarized light
+
+        >>> print(interpret([2, 0.6, 0, 0.8]))
+        I = 2
+        Q = 0.6
+        U = 0
+        V = 0.8
+        Degree of polarization = 0.5000
+        Partially polarized: polarized intensity = 1, unpolarized intensity = 1
+        Right elliptical polarization
+            azimuth = 0.0° CCW from x-axis
+            ellipticity angle = 26.6°
+            ellipticity (b/a) = 0.500
+
+        >>> print(interpret(op_linear_polarizer(0)))
+        Mueller matrix
+            transmittance for unpolarized light = 0.5
+            diattenuation = 1.0000
+            polarizance = 1.0000
+            depolarization index = 1.0000
+        Physically realizable: its coherency matrix has no negative eigenvalues (Cloude's test)
+        Non-depolarizing: equivalent to a Jones matrix
+        Lu-Chipman decomposition (diattenuator, then retarder, then depolarizer):
+            diattenuator (D = 1.0000) transmits best:
+                Linear polarization at 0.0° CCW from x-axis
+            retarder: none
+            depolarizer: none
+
+        >>> print(interpret(op_quarter_wave_plate(np.pi / 6)))
+        Mueller matrix
+            transmittance for unpolarized light = 1
+            diattenuation = 0.0000
+            polarizance = 0.0000
+            depolarization index = 1.0000
+        Physically realizable: its coherency matrix has no negative eigenvalues (Cloude's test)
+        Non-depolarizing: equivalent to a Jones matrix
+        Lu-Chipman decomposition (diattenuator, then retarder, then depolarizer):
+            diattenuator: none
+            retarder: retardance = 90.0°
+                linear retardance = 90.0°, fast axis at 30.0° CCW from x-axis
+            depolarizer: none
 
     Returns:
-        Human-readable interpretation string.
+        Human-readable interpretation string. Malformed inputs and physically
+        impossible Stokes vectors are reported with diagnostic strings.
     """
     arr, error = _to_real_array(S)
     if error is not None:
@@ -615,79 +929,45 @@ def interpret(S):
     if arr.shape == (4, 4):
         return _interpret_mueller_matrix(arr)
 
-    if arr.shape != (4,):
+    if arr.shape not in ((4,), (4, 1), (1, 4)):
         message = (
             "Malformed input: expected a Stokes vector with shape (4,) "
             f"or a Mueller matrix with shape (4, 4), got shape {arr.shape}"
         )
         return message
 
-    S0, S1, S2, S3 = arr
+    S0, S1, S2, S3 = arr.reshape(4) + 0.0  # + 0.0 turns -0.0 into 0.0
     pnorm = np.sqrt(S1**2 + S2**2 + S3**2)
-    if S0 < -1e-12:
+    eps = 1e-9 * max(abs(S0), pnorm)  # round-off, relative to the size of the vector
+    if S0 < -eps:
         message = f"Physically impossible Stokes vector: intensity I must be >= 0, got I = {S0:.6g}"
         return message
-    zero_intensity = abs(S0) <= 1e-12
-    nonzero_polarization = pnorm > 1e-12
-    if zero_intensity and nonzero_polarization:
+    if abs(S0) <= eps < pnorm:
         message = "Physically impossible Stokes vector: non-zero polarization components with zero intensity"
         return message
-    if pnorm > S0 + 1e-9:
+    if pnorm > S0 + eps:
         message = f"Physically impossible Stokes vector: sqrt(Q^2+U^2+V^2) = {pnorm:.6g} exceeds I = {S0:.6g}"
         return message
 
-    dop = degree_of_polarization(np.array([S0, S1, S2, S3]))
-    dop = np.clip(dop, 0, 1)
-    eps = 1e-12
-
-    lines = [
-        f"I = {S0:.3f}",
-        f"Q = {S1:.3f}",
-        f"U = {S2:.3f}",
-        f"V = {S3:.3f}",
-        f"Degree of polarization = {dop:.3f}",
-    ]
-
-    if abs(S0) < eps:
+    lines = [f"I = {S0:.4g}", f"Q = {S1:.4g}", f"U = {S2:.4g}", f"V = {S3:.4g}"]
+    if S0 <= 0:  # only an all-zero vector gets here
         lines.append("No light (zero intensity)")
-    elif dop < eps:
+        return "\n".join(lines)
+
+    dop = min(pnorm / S0, 1.0)
+    lines.append(f"Degree of polarization = {dop:.4f}")
+    if round(dop, 4) == 0:
         lines.append("Unpolarized light")
+        return "\n".join(lines)
+
+    if round(dop, 4) == 1:
+        lines.append("Fully polarized light")
     else:
-        polarized_intensity = S0 * dop
-        unpolarized_intensity = S0 - polarized_intensity
-        if dop < 1 - eps:
-            lines.append(
-                f"Partially polarized: polarized intensity = {polarized_intensity:.3f}, "
-                f"unpolarized intensity = {unpolarized_intensity:.3f}"
-            )
-        else:
-            lines.append("Fully polarized light")
+        lines.append(
+            f"Partially polarized: polarized intensity = {S0 * dop:.4g}, "
+            f"unpolarized intensity = {S0 * (1 - dop):.4g}"
+        )
 
-        # describe the polarized component using normalized Stokes parameters
-        s1 = np.clip(S1 / (S0 * dop), -1, 1)
-        s2 = np.clip(S2 / (S0 * dop), -1, 1)
-        s3 = np.clip(S3 / (S0 * dop), -1, 1)
-
-        psi = 0.5 * np.arctan2(s2, s1)
-        chi = 0.5 * np.arcsin(s3)
-        psi_deg = np.degrees(psi)
-        chi_deg = np.degrees(chi)
-        ell = np.tan(chi)
-
-        if abs(abs(chi) - np.pi / 4) < 1e-6:
-            if chi >= 0:
-                lines.append("Right circular polarization")
-            else:
-                lines.append("Left circular polarization")
-        elif abs(chi) < 1e-6:
-            lines.append(f"Linear polarization at {psi_deg:.1f} degrees CCW from x-axis")
-        else:
-            if chi >= 0:
-                lines.append("Right elliptical polarization")
-            else:
-                lines.append("Left elliptical polarization")
-            lines.append(f"    azimuth = {psi_deg:.1f} degrees CCW from x-axis")
-            lines.append(f"    ellipticity angle = {chi_deg:.1f} degrees")
-            lines.append(f"    ellipticity (b/a) = {ell:.3f}")
-
+    # describe the polarized part from its normalized Stokes parameters
+    lines += pypolar.jones._describe_state(S1 / pnorm, S2 / pnorm, S3 / pnorm)  # pylint: disable=protected-access
     return "\n".join(lines)

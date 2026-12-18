@@ -1,5 +1,6 @@
 """Additional unit tests for numeric Mueller/Stokes operators and edge cases."""
 
+import doctest
 import io
 import unittest
 from contextlib import redirect_stdout
@@ -198,11 +199,11 @@ class TestMuellerConversions(unittest.TestCase):
         """Interpret should return a useful summary string and report malformed inputs."""
         s = mueller.interpret(mueller.stokes_horizontal())
         self.assertIsInstance(s, str)
-        self.assertIn("I = 1.000", s)
-        self.assertIn("Q = 1.000", s)
-        self.assertIn("Degree of polarization = 1.000", s)
+        self.assertIn("I = 1\n", s)
+        self.assertIn("Q = 1\n", s)
+        self.assertIn("Degree of polarization = 1.0000", s)
         self.assertIn("Fully polarized light", s)
-        self.assertIn("Linear polarization at 0.0 degrees CCW from x-axis", s)
+        self.assertIn("Linear polarization at 0.0° CCW from x-axis", s)
 
         bad = mueller.interpret(np.array([1.0, 2.0, 3.0]))
         self.assertIsInstance(bad, str)
@@ -239,13 +240,13 @@ class TestMuellerConversions(unittest.TestCase):
     def test_interpret_mueller_matrix_admissibility_checks(self):
         """Interpret should run basic admissibility diagnostics for 4x4 Mueller input."""
         s_ok = mueller.interpret(np.eye(4))
-        self.assertIn("Detected 4x4 Mueller matrix input.", s_ok)
-        self.assertIn("No violations found in necessary checks.", s_ok)
+        self.assertIn("Mueller matrix", s_ok)
+        self.assertIn("Physically realizable", s_ok)
 
         M_bad = np.eye(4)
         M_bad[0, 1] = 2.0
         s_bad = mueller.interpret(M_bad)
-        self.assertIn("WARNING: matrix is not physically admissible", s_bad)
+        self.assertIn("WARNING: matrix is not physically realizable", s_bad)
         self.assertIn("Diattenuation > 1", s_bad)
 
     def test_interpret_has_no_stdout_side_effects(self):
@@ -290,7 +291,8 @@ class TestInterpretEdgeCases(unittest.TestCase):
         self.assertIn("Polarizance > 1", polarizance)
         with redirect_stdout(buf):
             zero = mueller.interpret(np.zeros((4, 4)))
-        self.assertNotIn("WARNING", zero.split("Basic")[1].split("\n")[1])
+        self.assertNotIn("WARNING", zero)
+        self.assertIn("Zero matrix: blocks all light", zero)
 
 
 class TestStokesEllipsometry(unittest.TestCase):
@@ -938,6 +940,266 @@ class TestMuellerToJonesCheck(unittest.TestCase):
                         np.testing.assert_allclose(J2 * phase, J, atol=1e-12)
         finally:
             jones.use_alternate_convention(False)
+
+
+class TestInterpretReview(unittest.TestCase):
+    """Regressions for the December 2026 review of mueller.interpret()."""
+
+    def test_cloude_rejects_impossible_matrix(self):
+        """diag(1, 1, 1, -1) passes the older checks but fails Cloude's test."""
+        text = mueller.interpret(np.diag([1.0, 1, 1, -1]))
+        self.assertIn("WARNING: matrix is not physically realizable", text)
+        self.assertIn("negative eigenvalue -0.5 (Cloude's test)", text)
+        self.assertNotIn("Non-depolarizing", text)
+
+    def test_realizable_matrices(self):
+        """Library operators and random sums of Jones matrices are realizable; one term is non-depolarizing."""
+        ops = [
+            mueller.op_linear_polarizer(0.3),
+            mueller.op_retarder(0.2, 0.7),
+            mueller.op_mirror(),
+            mueller.op_fresnel_reflection(1.5 - 0.2j, 1.0),
+            mueller.op_fresnel_transmission(1.5, 0.8),
+        ]
+        for M in ops:
+            text = mueller.interpret(M)
+            self.assertIn("Physically realizable", text)
+            self.assertIn("Non-depolarizing: equivalent to a Jones matrix", text)
+        rng = np.random.default_rng(3)
+        for alt in (False, True):
+            jones.use_alternate_convention(alt)
+            try:
+                for terms in (1, 2, 3):
+                    J = [rng.normal(size=(2, 2)) + 1j * rng.normal(size=(2, 2)) for _ in range(terms)]
+                    text = mueller.interpret(sum(jones.jones_op_to_mueller_op(Ji) for Ji in J))
+                    self.assertIn("Physically realizable", text)
+                    self.assertEqual(terms == 1, "Non-depolarizing" in text)
+            finally:
+                jones.use_alternate_convention(False)
+
+    def test_matrix_description(self):
+        """The matrix description gives M00, diattenuation, polarizance and depolarization index."""
+        text = mueller.interpret(mueller.op_linear_polarizer(0))
+        for line in ("transmittance for unpolarized light = 0.5", "diattenuation = 1.0000", "polarizance = 1.0000"):
+            self.assertIn(line, text)
+        text = mueller.interpret(np.diag([1.0, 0, 0, 0]))
+        self.assertIn("depolarization index = 0.0000", text)
+        self.assertIn("Depolarizing", text)
+
+    def test_relative_tolerances(self):
+        """Tiny and huge inputs are judged relative to their own size."""
+        text = mueller.interpret(1e-13 * mueller.op_linear_polarizer(0))
+        self.assertIn("transmittance for unpolarized light = 5e-14", text)
+        self.assertIn("Non-depolarizing", text)
+        self.assertIn("M[0,0] is zero", mueller.interpret(np.diag([1e-13, 1, 0, 0])))
+        text = mueller.interpret([1e-14, 1e-14, 0, 0])
+        self.assertIn("I = 1e-14", text)
+        self.assertIn("Linear polarization at 0.0°", text)
+        self.assertIn("I = 1e+06", mueller.interpret([1e6, 1e6, 0, 0]))
+        self.assertIn("intensity I must be >= 0", mueller.interpret([-1e-13, 0, 0, 0]))
+        self.assertIn("Unpolarized", mueller.interpret(np.array([1e-20, 0, 0, 0], dtype=complex) + 1e-35j))
+        self.assertIn("imaginary", mueller.interpret(np.array([1e-20, 0, 0, 0], dtype=complex) + 1e-25j))
+
+    def test_azimuth_range_and_negative_zero(self):
+        """Azimuths are in (-90, 90] after rounding and never print as -0.0."""
+        self.assertIn("at 90.0°", mueller.interpret(mueller.stokes_linear(-np.pi / 2)))
+        self.assertIn("at 90.0°", mueller.interpret(mueller.stokes_linear(np.radians(-89.97))))
+        text = mueller.interpret([1, 1, -1e-17, -0.0])
+        self.assertIn("at 0.0°", text)
+        self.assertIn("V = 0\n", text)
+
+    def test_shared_one_in_ten_thousand_rule(self):
+        """Nearly linear and nearly circular states follow the same rule as jones.interpret()."""
+        for J in (jones.field_elliptical(0.5, 1e-5), jones.field_elliptical(0.2, np.pi / 4 - 1e-6)):
+            want = jones.interpret(J).splitlines()[2:]
+            got = mueller.interpret(jones.jones_to_stokes(J)).splitlines()[6:]
+            self.assertEqual(want, got)
+
+    def test_polarization_labels_match_printed_dop(self):
+        """The fully/partially/unpolarized label agrees with the degree of polarization as printed."""
+        self.assertIn("Fully polarized", mueller.interpret([1, 0.99996, 0, 0]))
+        text = mueller.interpret([1, 0.9998, 0, 0])
+        self.assertIn("Degree of polarization = 0.9998", text)
+        self.assertIn("Partially polarized", text)
+        self.assertIn("Unpolarized", mueller.interpret([1, 0.00004, 0, 0]))
+        self.assertIn("Partially polarized", mueller.interpret([1, 0.0002, 0, 0]))
+
+    def test_column_and_row_vectors(self):
+        """Stokes vectors shaped (4, 1) or (1, 4) are accepted; other shapes are not."""
+        want = mueller.interpret([1, 1, 0, 0])
+        self.assertEqual(want, mueller.interpret(np.array([[1], [1], [0], [0]])))
+        self.assertEqual(want, mueller.interpret(np.array([[1, 1, 0, 0]])))
+        self.assertIn("Malformed input", mueller.interpret(np.eye(2)))
+
+    def test_docstring_examples(self):
+        """The examples in the docstring are correct."""
+        finder = doctest.DocTestFinder()
+        runner = doctest.DocTestRunner()
+        for test in finder.find(mueller.interpret, globs=vars(mueller)):
+            runner.run(test)
+        self.assertEqual(runner.summarize(verbose=False).failed, 0)
+
+
+class TestLuChipman(unittest.TestCase):
+    """Lu-Chipman polar decomposition M = M_Delta M_R M_D."""
+
+    def _check_parts(self, M):
+        """The parts multiply back to M and have the right forms."""
+        M_Delta, M_R, M_D = mueller.lu_chipman(M)
+        np.testing.assert_allclose(M_Delta @ M_R @ M_D, M, atol=1e-12 * M[0, 0])
+        mR = M_R[1:, 1:]
+        np.testing.assert_allclose(mR @ mR.T, np.eye(3), atol=1e-12)
+        self.assertAlmostEqual(np.linalg.det(mR), 1)
+        np.testing.assert_allclose(M_R[0], [1, 0, 0, 0], atol=1e-15)
+        np.testing.assert_allclose(M_Delta[0], [1, 0, 0, 0], atol=1e-15)
+        np.testing.assert_allclose(M_Delta[1:, 1:], M_Delta[1:, 1:].T, atol=1e-12)
+        np.testing.assert_allclose(M_D, M_D.T, atol=1e-12)
+        return M_Delta, M_R, M_D
+
+    def test_random_physical_matrices(self):
+        """Sums of Jones-derived matrices decompose exactly; one term gives no depolarization."""
+        rng = np.random.default_rng(5)
+        for alt in (False, True):
+            jones.use_alternate_convention(alt)
+            try:
+                for _ in range(40):
+                    terms = int(rng.integers(1, 4))
+                    J = [rng.normal(size=(2, 2)) + 1j * rng.normal(size=(2, 2)) for _ in range(terms)]
+                    M = sum(rng.uniform(0.1, 2) * jones.jones_op_to_mueller_op(Ji) for Ji in J)
+                    self._check_parts(M)
+                    power = mueller.lu_chipman_parameters(M)["depolarization_power"]
+                    if terms == 1:
+                        self.assertLess(power, 1e-8)
+                    else:
+                        self.assertGreater(power, 1e-6)
+            finally:
+                jones.use_alternate_convention(False)
+
+    def test_rotated_retarders(self):
+        """A rotator after a linear retarder gives back its fast axis, retardance and rotation."""
+        for theta in np.radians([-80, -30, 10, 60]):
+            for delta in np.radians([1, 45, 135, 179]):
+                for rotation in np.radians([-40, 0, 25]):
+                    M = mueller.op_rotation(-rotation) @ mueller.op_retarder(theta, delta)
+                    self._check_parts(M)
+                    p = mueller.lu_chipman_parameters(M)
+                    self.assertAlmostEqual(p["fast_axis"], theta)
+                    self.assertAlmostEqual(p["linear_retardance"], delta)
+                    self.assertAlmostEqual(p["optical_rotation"], rotation)
+                    self.assertAlmostEqual(p["diattenuation"], 0)
+                    self.assertAlmostEqual(p["depolarization_power"], 0)
+
+    def test_retardance_vector(self):
+        """op_retarder(theta, delta) has retardance vector delta (cos 2 theta, sin 2 theta, 0)."""
+        theta, delta = np.radians(30), np.radians(70)
+        p = mueller.lu_chipman_parameters(mueller.op_retarder(theta, delta))
+        self.assertAlmostEqual(p["retardance"], delta)
+        want = delta * np.array([np.cos(2 * theta), np.sin(2 * theta), 0])
+        np.testing.assert_allclose(p["retardance_vector"], want, atol=1e-12)
+        p = mueller.lu_chipman_parameters(mueller.op_rotation(np.radians(15)))
+        np.testing.assert_allclose(p["retardance_vector"], [0, 0, np.radians(30)], atol=1e-12)
+        self.assertAlmostEqual(p["optical_rotation"], np.radians(-15))
+
+    def test_half_wave_plates(self):
+        """At a retardance of pi the axis in (-45, 45] degrees is reported, with no rotation."""
+        for deg, want in ((20, 20), (70, -20), (-89, 1), (45, 45), (-45, 45), (0, 0)):
+            with self.subTest(deg=deg):
+                p = mueller.lu_chipman_parameters(mueller.op_half_wave_plate(np.radians(deg)))
+                self.assertAlmostEqual(np.degrees(p["fast_axis"]), want)
+                self.assertAlmostEqual(p["retardance"], np.pi)
+                self.assertAlmostEqual(p["optical_rotation"], 0)
+        self._check_parts(mueller.op_mirror())
+        # just short of pi the antisymmetric part fixes the axis
+        p = mueller.lu_chipman_parameters(mueller.op_retarder(np.radians(70), np.pi - 1e-8))
+        self.assertAlmostEqual(np.degrees(p["fast_axis"]), 70, places=5)
+
+    def test_polarizers(self):
+        """Ideal polarizers (diattenuation 1) decompose with the smallest retarder."""
+        p = mueller.lu_chipman_parameters(mueller.op_linear_polarizer(np.radians(25)))
+        self.assertAlmostEqual(p["diattenuation"], 1)
+        self.assertAlmostEqual(p["transmittance"], 0.5)
+        self.assertAlmostEqual(p["retardance"], 0)
+        np.testing.assert_allclose(p["diattenuation_vector"], [np.cos(np.radians(50)), np.sin(np.radians(50)), 0])
+        M = mueller.op_quarter_wave_plate(np.pi / 4) @ mueller.op_linear_polarizer(0)
+        self._check_parts(M)
+        p = mueller.lu_chipman_parameters(M)
+        self.assertAlmostEqual(p["retardance"], np.pi / 2)
+        self._check_parts(mueller.op_half_wave_plate(0) @ mueller.op_linear_polarizer(np.pi / 4))  # opposite states
+        self._check_parts(np.diag([1.0, 0, 0, 0]) @ mueller.op_linear_polarizer(0))  # then fully depolarized
+
+    def test_depolarizers_and_diattenuators(self):
+        """Depolarization power and diattenuation of simple elements."""
+        p = mueller.lu_chipman_parameters(np.diag([1, 0.5, 0.5, 0.5]))
+        self.assertAlmostEqual(p["depolarization_power"], 0.5)
+        self.assertAlmostEqual(mueller.lu_chipman_parameters(np.diag([1.0, 0, 0, 0]))["depolarization_power"], 1)
+        M = jones.jones_op_to_mueller_op(np.diag([1, 0.6]))
+        self._check_parts(M)
+        p = mueller.lu_chipman_parameters(M)
+        self.assertAlmostEqual(p["diattenuation"], (1 - 0.36) / (1 + 0.36))
+        self.assertAlmostEqual(p["retardance"], 0)
+        M = np.diag([1.0, 0.2, 0.3, -0.4])  # negative determinant: Lu and Chipman's minus sign
+        M_Delta, _, _ = self._check_parts(M)
+        np.testing.assert_allclose(M_Delta, np.diag([1, -0.2, -0.3, -0.4]), atol=1e-12)
+        self._check_parts(np.diag([1.0, 0.5, 0.5, 0]))  # singular
+
+    def test_fresnel_reflection(self):
+        """Reflection from a metal is a diattenuator and a retarder with axes along x."""
+        M = mueller.op_fresnel_reflection(1.5 - 0.2j, 1.0)
+        self._check_parts(M)
+        p = mueller.lu_chipman_parameters(M)
+        self.assertAlmostEqual(p["fast_axis"], 0)
+        self.assertAlmostEqual(p["depolarization_power"], 0)
+
+    def test_interpret_describes_parts(self):
+        """interpret() names the diattenuator state, the retarder and the depolarization power."""
+        diattenuator = jones.jones_op_to_mueller_op(np.diag([1, np.sqrt(0.6)]))
+        retarder = mueller.op_rotation(np.radians(-15)) @ mueller.op_retarder(np.radians(30), np.radians(60))
+        text = mueller.interpret(np.diag([1, 0.7, 0.7, 0.7]) @ retarder @ diattenuator)
+        for line in (
+            "Lu-Chipman decomposition (diattenuator, then retarder, then depolarizer):",
+            "    diattenuator (D = 0.2500) transmits best:\n        Linear polarization at 0.0° CCW from x-axis",
+            "        linear retardance = 60.0°, fast axis at 30.0° CCW from x-axis",
+            "        optical rotation = 15.0°",
+            "    depolarizer: depolarization power = 0.3000",
+        ):
+            self.assertIn(line, text)
+        self.assertNotIn("not unique", text)
+
+    def test_interpret_simple_parts(self):
+        """Missing parts are "none"; an ideal polarizer before a retarder gets a note."""
+        text = mueller.interpret(mueller.op_rotation(np.radians(20)))
+        self.assertIn("diattenuator: none", text)
+        self.assertIn("optical rotation = -20.0°", text)
+        self.assertNotIn("linear retardance", text)
+        self.assertIn("depolarizer: none", text)
+        text = mueller.interpret(mueller.op_quarter_wave_plate(np.pi / 6) @ mueller.op_linear_polarizer(0))
+        self.assertIn("the retarder is not unique; the smallest is shown", text)
+        text = mueller.interpret(np.diag([1, 0.5, 0.5, 0.5]))
+        self.assertIn("retarder: none", text)
+        self.assertIn("depolarization power = 0.5000", text)
+        self.assertNotIn("Lu-Chipman", mueller.interpret(np.diag([1.0, 1, 1, -1])))  # not realizable
+
+    def test_interpret_elliptical_diattenuator(self):
+        """An elliptical diattenuator is described by its elliptical eigenstate."""
+        J = jones.op_retarder(0.3, 1.0) @ np.diag([1, 0.5]) @ jones.op_retarder(0.3, -1.0)
+        text = mueller.interpret(jones.jones_op_to_mueller_op(J))
+        self.assertIn("diattenuator (D = 0.6000) transmits best:\n        Right elliptical polarization", text)
+
+    def test_interpret_docstring_examples(self):
+        """The examples in interpret()'s docstring are correct."""
+        runner = doctest.DocTestRunner()
+        for test in doctest.DocTestFinder().find(mueller.interpret, globs=vars(mueller)):
+            runner.run(test)
+        self.assertEqual(runner.summarize(verbose=False).failed, 0)
+
+    def test_bad_input(self):
+        """Wrong shapes and M00 <= 0 raise ValueError."""
+        with self.assertRaises(ValueError):
+            mueller.lu_chipman(np.eye(3))
+        with self.assertRaises(ValueError):
+            mueller.lu_chipman(np.zeros((4, 4)))
+        with self.assertRaises(ValueError):
+            mueller.lu_chipman_parameters(-np.eye(4))
 
 
 if __name__ == "__main__":

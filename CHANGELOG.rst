@@ -3,6 +3,26 @@ Changelog
 
 1.3.0 (unreleased)
 ------------------
+This release is about correctness. pypolar now uses one sign convention throughout: the
+numeric and symbolic Jones, Mueller and Fresnel functions agree with each other, and every
+function also respects `use_alternate_convention()`. Handedness, ellipticity, Stokes S3
+and the Poincaré sphere all report the physical handedness. Several results change as a
+result:
+
+* `tanpsi_Delta_from_rho()` no longer returns Delta off by pi when Re(rho) < 0.
+* `null_angles()` and the rotating-analyzer quarter-wave-plate model are corrected.
+* `mueller.stokes_ellipsometry()` uses Delta, not 2*Delta.
+* Fresnel transmission now conserves energy, so R + T = 1, including for total
+  internal reflection and absorbing media.
+* `jones.interpret()` reports the right signs and states.
+
+The conventions have been checked against thirteen standard texts. The *Jones
+Conventions* notebook explains where each book differs from pypolar and lists the
+errata found. If your results depend on any of the functions above, check them after
+upgrading.
+
+Detailed changes:
+
 * fix `tanpsi_Delta_from_rho()` returning Delta off by pi when Re(rho) < 0; now also accepts arrays.
 * fix `null_angles()`: the fourth zone-1 pair had analyzer angle pi instead of A + pi.
 * fix `null_angles_report()` ignoring `deg` and labelling radians as degrees.

@@ -1,24 +1,24 @@
 {
   "pypolar": {
     "releases": {
-      "1.2.0": [
+      "1.3.0": [
         {
           "comment_text": "",
           "digests": {
-            "md5": "a534f3b2e3b2a1568ae9e6f78c572e75",
-            "sha256": "84a70f6a33d94d075e314dd2de1a24d224051f9ae670b2f1d6dc980e04750cdf"
+            "md5": "43e5058fe25033d0e837a837069ac199",
+            "sha256": "108d42d1e074e71589fabf5dc5ddc4e50ddd7bba08a7d8fb33bfbb2936ff29b6"
           },
           "downloads": -1,
-          "filename": "pypolar-1.2.0-py3-none-any.whl",
+          "filename": "pypolar-1.3.0-py3-none-any.whl",
           "has_sig": false,
-          "md5_digest": "a534f3b2e3b2a1568ae9e6f78c572e75",
+          "md5_digest": "43e5058fe25033d0e837a837069ac199",
           "packagetype": "bdist_wheel",
           "python_version": "py3",
-          "requires_python": ">=3.10",
-          "size": 44343,
-          "upload_time": "2026-02-21T16:01:11.580570Z",
-          "upload_time_iso_8601": "2026-02-21T16:01:11.580570Z",
-          "url": "./pypolar-1.2.0-py3-none-any.whl",
+          "requires_python": ">=3.11",
+          "size": 57882,
+          "upload_time": "2026-12-18T16:46:51.577291Z",
+          "upload_time_iso_8601": "2026-12-18T16:46:51.577291Z",
+          "url": "./pypolar-1.3.0-py3-none-any.whl",
           "yanked": false,
           "yanked_reason": null
         }

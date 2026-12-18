@@ -1,31 +1,40 @@
-# Releasing a new version
+# Releasing a new version (example: 1.3.0)
 
-# sanity check
+# 1. set the version (CHANGELOG.rst already has a "1.3.0 (unreleased)" entry;
+#    see `git shortlog 1.2.0..HEAD` for anything it is missing)
+  edit pypolar/__init__.py          # __version__ = "1.3.0"
+
+# 2. write the version and today's date into CITATION.cff, README.rst and
+#    the CHANGELOG.rst heading ("1.3.0 (unreleased)" -> "1.3.0 (12/17/2026)")
+  make citation
+
+# 3. release checks: version/citation, lint, tests, notebooks, firmware,
+#    sdist+wheel (twine), Sphinx (warnings are errors), JupyterLite site.
+#    It stops at the first failure; fix and rerun.
   make rcheck
-  
-# update the version
-  git commit pypolar/__init__.py -m 'update version' 
 
-# update CHANGELOG.rst  `git shortlog 1.0.2..HEAD`
-  git commit -m 'update recent changes' CHANGELOG.rst
+# 4. commit and push
+  git commit -m 'release 1.3.0' pypolar/__init__.py CITATION.cff README.rst CHANGELOG.rst
   git push
 
-# deploy JupyterLite files
-  make realclean
-  make lite
+# 5. deploy the JupyterLite site that rcheck just built and checked
   make lite-deploy
 
-# create release tag on github
-  git tag 1.0.2
-  git push origin 1.0.2
+# 6. create the release tag on github (it must equal __version__)
+  git tag 1.3.0
+  git push origin 1.3.0
 
-# manually publish release at
-  open https://github.com/scottprahl/pypolar
+# 7. publish the release at
+  open https://github.com/scottprahl/pypolar/releases/new?tag=1.3.0
 
-# verify github action success
+#    Publishing starts .github/workflows/pypi.yaml, which refuses to publish
+#    unless the tag, __version__, CHANGELOG and citation agree and the tests pass.
+
+# 8. verify
+  open https://github.com/scottprahl/pypolar/actions
   open https://pypi.org/project/pypolar/
   open https://pypolar.readthedocs.io
   open https://doi.org/10.5281/zenodo.8358111
 
-# wait for feedstock update
+# 9. wait for feedstock update
   open https://github.com/conda-forge/pypolar-feedstock

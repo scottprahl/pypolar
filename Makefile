@@ -26,18 +26,28 @@ REMOTE          := origin
 HOST            := 127.0.0.1
 PORT            := 8000
 
+VERSION         := $(shell sed -n 's/^__version__ = "\(.*\)"/\1/p' $(PACKAGE)/__init__.py)
+DIST_WHEEL      := dist/$(PACKAGE)-$(VERSION)-py3-none-any.whl
+DIST_SDIST      := dist/$(PACKAGE)-$(VERSION).tar.gz
+DIST_DEPS       := pyproject.toml MANIFEST.in LICENSE.txt README.rst CHANGELOG.rst CITATION.cff \
+                   $(wildcard $(PACKAGE)/*.py $(PACKAGE)/*.json tests/*.py)
+
+# The lint targets ignore failures (the leading "-") for everyday use;
+# rcheck runs them with LINT_IGNORE= so that any failure stops it.
+LINT_IGNORE     ?= -
+
 PYTEST_OPTS     :=
 SPHINX_OPTS     := -T -E -b html -d $(DOCS_DIR)/_build/doctrees -D language=en
 PYLINT_TARGETS  := pypolar/*.py tests/*.py docs/*.py docs/images/*.py .github/scripts/*.py
-YAML_TARGETS    := .github/workflows/citation.yaml .github/workflows/pypi.yaml .github/workflows/test.yaml .readthedocs.yaml
+YAML_TARGETS    := .github/workflows/pypi.yaml .github/workflows/test.yaml .readthedocs.yaml
 RST_TARGETS     := README.rst CHANGELOG.rst $(DOCS_DIR)/index.rst $(DOCS_DIR)/changelog.rst $(DOCS_DIR)/jones-or-mueller.rst
 RST_AUTOMODULE_TARGETS := $(DOCS_DIR)/$(PACKAGE).rst
 
 .PHONY: help
 help:
 	@echo "Build Targets:"
-	@echo "  dist           - Build sdist+wheel locally"
-	@echo "  html           - Build Sphinx HTML documentation"
+	@echo "  dist           - Build sdist+wheel into dist/ (only if a source changed)"
+	@echo "  html           - Build Sphinx HTML documentation and open it"
 	@echo "  venv           - Sync project environment with uv"
 	@echo "  lab            - Start jupyterlab"
 	@echo "  readme         - remake images in readme"
@@ -50,8 +60,12 @@ help:
 	@echo "  firmware-test  - Compile the Arduino sketch on this computer and simulate the ellipsometer"
 	@echo ""
 	@echo "Packaging Targets:"
+	@echo "  citation       - Write __version__ and today's date into CITATION.cff and README.rst"
+	@echo "  citation-check - Check CHANGELOG.rst, CITATION.cff and README.rst against __version__"
 	@echo "  lint           - Run pylint"
-	@echo "  rcheck         - Distribution release checks"
+	@echo "  rcheck         - All release checks, in order, stopping at the first failure"
+	@echo "  dist-check     - Build dist/ if needed and check it with twine"
+	@echo "  html-check     - Build the Sphinx docs, failing on any warning"
 	@echo "  manifest-check - Validate MANIFEST"
 	@echo "  pylint-check   - Same as lint above"
 	@echo "  pyroma-check   - Validate overall packaging"
@@ -61,11 +75,12 @@ help:
 	@echo ""
 	@echo "JupyterLite Targets:"
 	@echo "  lite           - Build JupyterLite site into $(OUT_DIR)"
+	@echo "  lite-check     - Check the JupyterLite site holds this wheel and every notebook"
 	@echo "  lite-serve     - Serve $(OUT_DIR) at http://$(HOST):$(PORT)"
 	@echo "  lite-deploy    - Upload to github"
 	@echo ""
 	@echo "Clean Targets:"
-	@echo "  clean          - Remove build caches and docs output"
+	@echo "  clean          - Remove build caches, dist/, docs output and the JupyterLite site"
 	@echo "  lite-clean     - Remove JupyterLite outputs"
 	@echo "  realclean      - clean + remove venv)"
 
@@ -73,9 +88,21 @@ help:
 venv:
 	@$(UV) sync --python $(PY_VERSION) --extra dev --extra docs --extra lite
 
+# dist/ is rebuilt only when a packaged file has changed, so lite, dist-check and
+# rcheck share one build.  Removing dist/ first keeps old versions out of the
+# JupyterLite site, which installs every wheel in dist/.
 .PHONY: dist
-dist:
+dist: $(DIST_WHEEL)
+
+$(DIST_WHEEL): $(DIST_DEPS)
+	$(RMR) dist
 	$(RUN) python -m build
+	@test -f "$(DIST_WHEEL)" && test -f "$(DIST_SDIST)" || \
+	  { echo "❌ expected $(DIST_WHEEL) and $(DIST_SDIST)"; ls dist; exit 1; }
+
+.PHONY: dist-check
+dist-check: $(DIST_WHEEL)
+	$(RUN) --with twine twine check --strict dist/*
 
 .PHONY: test
 test:
@@ -118,6 +145,12 @@ html:
 	$(RUN_DOCS) sphinx-build $(SPHINX_OPTS) "$(DOCS_DIR)" "$(HTML_DIR)"
 	@command -v open >/dev/null 2>&1 && open "$(HTML_DIR)/index.html" || true
 
+# the same Sphinx build, but failing on any warning and not opening a browser
+.PHONY: html-check
+html-check:
+	@mkdir -p "$(HTML_DIR)"
+	$(RUN_DOCS) sphinx-build $(SPHINX_OPTS) -W --keep-going "$(DOCS_DIR)" "$(HTML_DIR)"
+
 .PHONY: readme
 readme:
 	$(RUN) python "$(DOCS_DIR)/images/make_readme_images.py"
@@ -127,16 +160,16 @@ lint: pylint-check
 
 .PHONY: pylint-check
 pylint-check:
-	-@$(RUN) pylint $(PYLINT_TARGETS)
+	$(LINT_IGNORE)@$(RUN) pylint $(PYLINT_TARGETS)
 
 .PHONY: yaml-check
 yaml-check:
-	-@$(RUN) yamllint $(YAML_TARGETS)
+	$(LINT_IGNORE)@$(RUN) yamllint $(YAML_TARGETS)
 
 .PHONY: rst-check
 rst-check:
-	-@$(RUN) rstcheck $(RST_TARGETS)
-	-@$(RUN) rstcheck --ignore-directives automodule $(RST_AUTOMODULE_TARGETS)
+	$(LINT_IGNORE)@$(RUN) rstcheck $(RST_TARGETS)
+	$(LINT_IGNORE)@$(RUN) rstcheck --ignore-directives automodule $(RST_AUTOMODULE_TARGETS)
 
 .PHONY: ruff-check
 ruff-check:
@@ -150,17 +183,39 @@ manifest-check:
 pyroma-check:
 	$(RUN) pyroma -d .
 
+.PHONY: citation
+citation:
+	$(RUN) python .github/scripts/update_citation.py
+
+.PHONY: citation-check
+citation-check:
+	$(RUN) python .github/scripts/update_citation.py --check
+
+# Release gate, cheapest and most likely to fail first, stopping at the first failure:
+#   1. version and citation   2. static checks   3. tests
+#   4. build dist/ once and check it   5. docs   6. JupyterLite site from that same dist/
+# It starts from `clean` (not `realclean`), so the venv, uv.lock and local data are kept.
+RCHECK_TARGETS := clean \
+	citation-check \
+	ruff-check pylint-check rst-check yaml-check manifest-check pyroma-check \
+	coverage physverify firmware-test note-test \
+	dist-check \
+	html-check \
+	lite lite-check
+
 .PHONY: rcheck
 rcheck:
-	@echo "Running all release checks..."
+	@echo "Running all release checks for $(PACKAGE) $(VERSION)..."
 	@set -e; \
-	for target in realclean ruff-check pylint-check rst-check yaml-check manifest-check pyroma-check html lite dist test note-test; do \
-		$(MAKE) $$target; \
+	for target in $(RCHECK_TARGETS); do \
+		echo ""; echo "==> make $$target"; \
+		$(MAKE) LINT_IGNORE= $$target; \
 	done
-	@echo "✅ Release checks complete"
+	@echo ""
+	@echo "✅ Release checks complete for $(PACKAGE) $(VERSION)"
 
 .PHONY: lite
-lite: lite-clean $(LITE_CONFIG) dist
+lite: lite-clean $(LITE_CONFIG) $(DIST_WHEEL)
 	@echo "==> Staging notebooks from docs -> $(STAGE_DIR)"
 	mkdir -p "$(STAGE_DIR)"
 	/bin/cp docs/*.ipynb "$(STAGE_DIR)"
@@ -173,6 +228,19 @@ lite: lite-clean $(LITE_CONFIG) dist
 		--contents="$(STAGE_DIR)" \
 		--output-dir="$(OUT_DIR)"
 	@touch "$(OUT_DIR)/.nojekyll"  # for github
+
+# the site must offer exactly this version's wheel and every notebook that was staged
+.PHONY: lite-check
+lite-check:
+	@test -f "$(OUT_DIR)/index.html" || { echo "❌ no $(OUT_DIR)/index.html: run 'make lite'"; exit 1; }
+	@wheels="$$(cd "$(OUT_DIR)/pypi" && ls *.whl)"; \
+	if [ "$$wheels" != "$(notdir $(DIST_WHEEL))" ]; then \
+	  echo "❌ $(OUT_DIR)/pypi holds [$$wheels], expected only $(notdir $(DIST_WHEEL))"; exit 1; \
+	fi
+	@for nb in "$(STAGE_DIR)"/*.ipynb; do \
+	  test -f "$(OUT_DIR)/files/$$(basename "$$nb")" || { echo "❌ $$(basename "$$nb") missing from $(OUT_DIR)/files"; exit 1; }; \
+	done
+	@echo "✅ JupyterLite site has $(notdir $(DIST_WHEEL)) and $$(ls "$(STAGE_DIR)"/*.ipynb | wc -l | tr -d ' ') notebooks"
 
 .PHONY: lite-serve
 lite-serve:
@@ -229,7 +297,7 @@ lite-clean:
 	@$(RMR) "$(STAGE_DIR)"
 	@$(RMR) "$(OUT_ROOT)"
 	@$(RMR) "$(DOIT_DB)"
-	@$(RMR) .cache dist $(PACKAGE).egg-info
+	@$(RMR) .cache
 
 .PHONY: clean
 clean: lite-clean
@@ -239,6 +307,7 @@ clean: lite-clean
 	@find . -name '.ipynb_checkpoints' -type d -prune -exec rm -rf {} +
 	@find . -name '.pytest_cache' -type d -prune -exec rm -rf {} +
 	$(RMR) .ruff_cache htmlcov
+	$(RMR) dist $(PACKAGE).egg-info
 	$(RM) .coverage
 	$(RMR) docs/api
 	$(RMR) docs/_build

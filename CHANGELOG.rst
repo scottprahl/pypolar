@@ -79,6 +79,7 @@ Detailed changes:
 * `jones.ellipticity()` is 0 for a zero field, and `polarization_variable()` is infinite when Ex = 0, instead of NaN or ZeroDivisionError.
 * fix the chi label in `draw_jones_ellipse()` under the alternate convention (it had the wrong sign); the phase labels now use the user's convention. Unpolarized light and zero fields plot without errors.
 * remove the duplicate `rho_from_rotating_analyzer_data` from `ellipsometry.__all__`.
+* release workflow: the PyPI workflow refuses to publish unless the tag, `__version__` and the citation agree, runs the tests before building, checks the built file names and runs only from a tag. ``make citation`` updates CITATION.cff and README.rst before tagging (replacing the workflow that pushed them after the release, so releases carried the previous citation); ``make citation-check`` (also checks that the top CHANGELOG entry is a dated entry for `__version__`, so an unbumped version is caught) is part of ``make rcheck``; the BibTeX key year is now updated. ``make rcheck`` no longer deletes the venv, uv.lock or local data, makes lint failures fatal, builds dist/ once and reuses it for JupyterLite, and checks the sdist and wheel with twine, the Sphinx docs with warnings as errors and the JupyterLite site's wheel and notebooks.
 * drop Python 3.10, add Python 3.15.
 * add physverify physics checks (`make physverify`, local only).
 

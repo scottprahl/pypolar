@@ -2,13 +2,75 @@
 ---
 name: Publish to PyPI
 
+# Publishes when a GitHub release is published.  It can also be run by hand,
+# but only from a tag (to republish that tag), never from a branch.
+# Before tagging: bump __version__ in pypolar/__init__.py, then run
+# `make citation` and commit, so the tagged commit carries the citation.
+
 on:
   release:
     types: [published]
   workflow_dispatch:
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Require a tag
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" != "tag" ]; then
+            echo "::error::run this from a release tag, not branch $REF_NAME"
+            exit 1
+          fi
+
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Install python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+
+      - name: Check that the tag, __version__ and citation agree
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python -m pip install pyyaml
+          python .github/scripts/update_citation.py --check --tag "$TAG"
+
+  test:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.15"]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Install python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install package and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . pytest pyserial
+
+      - name: Tests
+        run: |
+          python -m pytest tests --ignore=tests/test_all_notebooks.py
+
   publish:
+    needs: test
     runs-on: ubuntu-latest
 
     environment:
@@ -31,8 +93,18 @@ jobs:
       - name: Build
         run: |
           python -m pip install --upgrade pip
-          python -m pip install build
+          python -m pip install build twine
           python -m build
+          python -m twine check --strict dist/*
+
+      - name: Check the built version matches the tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          ls dist
+          test -f "dist/pypolar-${VERSION}.tar.gz"
+          test -f "dist/pypolar-${VERSION}-py3-none-any.whl"
 
       - name: Publish package to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1

@@ -15,10 +15,25 @@ result:
 * Fresnel transmission now conserves energy, so R + T = 1, including for total
   internal reflection and absorbing media.
 * `jones.interpret()` reports the right signs and states.
+* `mueller_to_jones()` swapped abs(J01) and abs(J10), so it returned the wrong
+  Jones matrix whenever the two differ.
+
+New in this release:
+
+* `mueller.lu_chipman()` and `mueller.lu_chipman_parameters()` split a Mueller
+  matrix into a diattenuator, a retarder and a depolarizer (Lu-Chipman
+  decomposition) and report the diattenuation, retardance, fast axis, optical
+  rotation and depolarization power.
+* The `interpret()` functions in all four Jones and Mueller modules have new,
+  consistent output. `mueller.interpret()` checks that a Mueller matrix is
+  physically realizable (Cloude's test) and describes it with the Lu-Chipman
+  decomposition.
+* The ellipsometry functions take `n_i`, the index of the incident medium, like
+  the Fresnel functions.
 
 The conventions have been checked against thirteen standard texts. The *Jones
 Conventions* notebook explains where each book differs from pypolar and lists the
-errata found. If your results depend on any of the functions above, check them after
+errata found. If your results depend on any of the fixed functions above, check them after
 upgrading.
 
 Use the functions through their submodules (``from pypolar import jones, mueller``).

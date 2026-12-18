@@ -168,7 +168,8 @@ class TestMuellerConversions(unittest.TestCase):
         self.assertTrue(np.allclose(mueller.stokes_to_jones(mueller.stokes_vertical()), np.array([0.0, 1.0])))
 
         bad = np.ones((2, 3))
-        self.assertIsNone(mueller.stokes_to_jones(bad))
+        with self.assertRaises(ValueError):
+            mueller.stokes_to_jones(bad)
 
         prev = jones.alternate_sign_convention
         S = mueller.stokes_right_circular()
@@ -827,6 +828,77 @@ class TestListInputs(unittest.TestCase):
         np.testing.assert_allclose(mueller.stokes_to_jones([1, 0, 0, 1]), np.array([1, 1j]) / np.sqrt(2))
         np.testing.assert_allclose(jones.jones_op_to_mueller_op([[1, 0], [0, 1]]), np.eye(4))
         np.testing.assert_allclose(mueller.mueller_to_jones(np.eye(4).tolist()), np.eye(2))
+
+
+
+class TestReviewRegressions(unittest.TestCase):
+    """Regressions for partial polarization and array inputs found in the December 2026 review."""
+
+    def test_stokes_to_jones_unpolarized(self):
+        """Unpolarized light has no polarized part: [0, 0], not NaN."""
+        np.testing.assert_array_equal(mueller.stokes_to_jones([1, 0, 0, 0]), [0, 0])
+
+    def test_stokes_to_jones_partially_polarized(self):
+        """Partially polarized light gives the Jones vector of its polarized part."""
+        J = mueller.stokes_to_jones([1, 0, 0, 0.5])
+        np.testing.assert_allclose(jones.jones_to_stokes(J), [0.5, 0, 0, 0.5], atol=1e-12)
+
+    def test_stokes_to_jones_array(self):
+        """An (..., 4) array gives a complex (..., 2) array."""
+        S = np.array([[1, 1, 0, 0], [1, 0, 0, 1], [1, 0, 0, 0]])
+        J = mueller.stokes_to_jones(S)
+        self.assertEqual(J.shape, (3, 2))
+        self.assertEqual(J.dtype, complex)
+        for i, s in enumerate(S):
+            np.testing.assert_allclose(J[i], mueller.stokes_to_jones(s))
+        self.assertEqual(mueller.stokes_to_jones(np.ones((2, 3, 4)) * [1, 0, 0, 1]).shape, (2, 3, 2))
+
+    def test_ellipticity_angle_partially_polarized(self):
+        """The ellipticity angle describes the polarized part of the light."""
+        self.assertAlmostEqual(mueller.ellipticity_angle([1, 0, 0, 0.5]), np.pi / 4)
+        self.assertAlmostEqual(mueller.ellipticity_angle([2, 0.5, 0, 0]), 0)
+        self.assertEqual(mueller.ellipticity_angle([1, 0, 0, 0]), 0)
+        S = mueller.stokes_elliptical(0.3, 0.4, 0.5)
+        self.assertAlmostEqual(np.tan(mueller.ellipticity_angle(S)), 0.5)
+
+    def test_ellipse_axes_partially_polarized(self):
+        """The ellipse axes are those of the polarized part."""
+        A, B = mueller.ellipse_axes([1, 0, 0, 0.5])
+        self.assertAlmostEqual(A, np.sqrt(0.25))
+        self.assertAlmostEqual(B, np.sqrt(0.25))
+        A, B = mueller.ellipse_axes([1, 0.5, 0, 0])
+        self.assertAlmostEqual(A, np.sqrt(0.5))
+        self.assertAlmostEqual(B, 0)
+
+    def test_list_input(self):
+        """Interpretation functions and stokes_linear accept plain lists."""
+        self.assertEqual(mueller.intensity([2, 1, 0, 0]), 2)
+        self.assertAlmostEqual(mueller.degree_of_polarization([2, 1, 0, 0]), 0.5)
+        self.assertAlmostEqual(mueller.ellipse_orientation([1, 0, 1, 0]), np.pi / 4)
+        self.assertEqual(mueller.stokes_linear([0, 0.1]).shape, (2, 4))
+
+    def test_degree_of_polarization_arrays(self):
+        """degree_of_polarization works on any (..., 4) array and is 0 for no light."""
+        S = np.zeros((2, 3, 4))
+        S[..., 0] = 2
+        S[..., 1] = 1
+        S[1, 2] = 0
+        dop = mueller.degree_of_polarization(S)
+        self.assertEqual(dop.shape, (2, 3))
+        self.assertAlmostEqual(dop[0, 0], 0.5)
+        self.assertEqual(dop[1, 2], 0)
+
+    def test_stokes_constructors_keep_axis_order(self):
+        """Stokes constructors put the Stokes index last for N-d input."""
+        theta = np.zeros((2, 3))
+        self.assertEqual(mueller.stokes_linear(theta).shape, (2, 3, 4))
+        self.assertEqual(mueller.stokes_ellipsometry(np.ones((2, 3)), theta).shape, (2, 3, 4))
+        self.assertEqual(mueller.stokes_elliptical(1, theta, 0).shape, (2, 3, 4))
+        angles = np.array([[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]])
+        S = mueller.stokes_linear(angles)
+        np.testing.assert_allclose(S[1, 2], mueller.stokes_linear(0.6))
+        S = mueller.stokes_elliptical(0.5, angles, 0.2)
+        np.testing.assert_allclose(S[1, 2], mueller.stokes_elliptical(0.5, 0.6, 0.2))
 
 
 if __name__ == "__main__":

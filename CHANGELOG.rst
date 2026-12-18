@@ -60,6 +60,18 @@ Detailed changes:
 * seed the simulated noise in the ellipsometry notebooks so their output is reproducible.
 * fix "Wrong shape" messages in `jones_to_stokes()`/`stokes_to_jones()` that showed swapped dimensions.
 * add `tests/test_ellipsometry.py`; unit-test coverage is now 100%.
+* fix `rho_from_PSA()` returning pi - Delta for polarizer angles outside 0-90°, and NaN for noisy data near Delta = 0 or 180°.
+* fix `rotating_analyzer_signal_from_m()`: an extra cos(P)^2 factor meant the signal's mean was not `average`; it now equals `rotating_analyzer_signal_from_rho()` for the same sample.
+* `fresnel.ellipsometry_index()` now picks the absorbing branch (Im m <= 0) like `m_from_rho()`; `m_from_rho()` accepts lists and 0-d arrays.
+* `fresnel.brewster()` returns the pseudo-Brewster angle (minimum of R_par) for complex m instead of raising TypeError.
+* the rotating-analyzer signal generators accept a single analyzer angle.
+* `use_alternate_convention()` in `jones`, `sym_jones` and the top-level `pypolar` namespace now changes one shared setting; `pypolar.use_alternate_convention()` previously left the numeric modules and plots unchanged.
+* `mueller.ellipticity_angle()` and `ellipse_axes()` (numeric and symbolic) describe the polarized part of partially polarized light (S3 / sqrt(S1^2+S2^2+S3^2), not S3 / S0) and return 0 for unpolarized light.
+* `mueller.stokes_to_jones()` returns [0, 0] for unpolarized light instead of NaN.
+* Jones and Stokes interpretation functions accept plain lists and arrays of vectors (shape (..., 2) or (..., 4)); `jones_to_stokes()` and `stokes_to_jones()` return float/complex arrays instead of object arrays and raise ValueError for a wrong shape instead of printing and returning None; `jones.field_elliptical()` returns shape (N, 2) for array angles like the other field constructors; the Stokes constructors keep the Stokes index last for N-d input.
+* `jones.ellipticity()` is 0 for a zero field, and `polarization_variable()` is infinite when Ex = 0, instead of NaN or ZeroDivisionError.
+* fix the chi label in `draw_jones_ellipse()` under the alternate convention (it had the wrong sign); the phase labels now use the user's convention. Unpolarized light and zero fields plot without errors.
+* remove the duplicate `rho_from_rotating_analyzer_data` from `ellipsometry.__all__`.
 * drop Python 3.10, add Python 3.15.
 * add physverify physics checks (`make physverify`, local only).
 

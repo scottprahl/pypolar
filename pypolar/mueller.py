@@ -236,7 +236,8 @@ def stokes_linear(theta):
     """Stokes vector for light polarized at angle theta from the horizontal plane."""
     if np.isscalar(theta):
         return np.array([1, np.cos(2 * theta), np.sin(2 * theta), 0])
-    return np.array([np.ones_like(theta), np.cos(2 * theta), np.sin(2 * theta), np.zeros_like(theta)]).T
+    theta = np.asarray(theta)
+    return np.stack((np.ones_like(theta), np.cos(2 * theta), np.sin(2 * theta), np.zeros_like(theta)), axis=-1)
 
 
 def stokes_right_circular():
@@ -306,7 +307,8 @@ def stokes_ellipsometry(tanpsi, Delta):
     if np.isscalar(tanpsi) and np.isscalar(Delta):
         return np.array([1, -cp, sp * cd, -sp * sd])
 
-    return np.array([np.ones_like(tanpsi), -cp, sp * cd, -sp * sd]).T
+    cp, sp, cd, sd = np.broadcast_arrays(cp, sp, cd, sd)
+    return np.stack((np.ones_like(cp), -cp, sp * cd, -sp * sd), axis=-1)
 
 
 def stokes_elliptical(DOP, azimuth, ellipticity):
@@ -331,36 +333,27 @@ def stokes_elliptical(DOP, azimuth, ellipticity):
         polarized = DOP * np.array([1, cw * ca, cw * sa, sw])
         return unpolarized + polarized
 
-    dop, cw, sw, ca, sa = np.broadcast_arrays(DOP, cw, sw, ca, sa)
-    unpolarized = np.array([np.ones_like(dop) - dop, np.zeros_like(dop), np.zeros_like(dop), np.zeros_like(dop)])
-    polarized = dop * np.array([np.ones_like(dop), cw * ca, cw * sa, sw])
-    return (unpolarized + polarized).T
+    dop, cw, sw, ca, sa = np.broadcast_arrays(np.asarray(DOP, dtype=float), cw, sw, ca, sa)
+    return np.stack((np.ones_like(dop), dop * cw * ca, dop * cw * sa, dop * sw), axis=-1)
 
 
 def intensity(S):
-    """Return the intensity."""
-    if S.ndim == 1:
-        return S[0]
-    return S[..., 0]
+    """Return the intensity S0 of a Stokes vector (or array of them)."""
+    return np.asarray(S)[..., 0]
 
 
-def _degree_of_polarization(S):
-    """Return the degree of polarization."""
-    if S[0] == 0:
-        return 0
-    return np.sqrt(S[1] ** 2 + S[2] ** 2 + S[3] ** 2) / S[0]
+def _polarized_intensity(S):
+    """Return sqrt(S1**2 + S2**2 + S3**2), the intensity of the polarized part."""
+    S = np.asarray(S, dtype=float)
+    return np.sqrt(S[..., 1] ** 2 + S[..., 2] ** 2 + S[..., 3] ** 2)
 
 
 def degree_of_polarization(S):
-    """Return the degree of polarization."""
-    if S.ndim == 1:
-        return _degree_of_polarization(S)
-
-    n, _ = S.shape
-    dop = np.zeros(n)
-    for i, SS in enumerate(S):
-        dop[i] = _degree_of_polarization(SS)
-    return dop
+    """Return the degree of polarization (0 when the intensity is zero)."""
+    S = np.asarray(S, dtype=float)
+    Ip = _polarized_intensity(S)
+    dop = np.divide(Ip, S[..., 0], out=np.zeros_like(Ip), where=S[..., 0] != 0)
+    return dop[()]
 
 
 def ellipse_orientation(S):
@@ -370,24 +363,37 @@ def ellipse_orientation(S):
     The polarization ellipse is rotated by an angle from the
     laboratory frame.  This is that angle: often represented by psi.
     """
+    S = np.asarray(S)
     return 1 / 2 * np.arctan2(S[..., 2], S[..., 1])
 
 
 def ellipticity_angle(S):
     """
-    Return the ellipticity of the polarization ellipse.
+    Return the ellipticity angle of the polarization ellipse.
 
-    This parameter is often represented by Chi.
+    This parameter is often represented by Chi.  It describes the polarized
+    part of the light, so it is S3 divided by the polarized intensity
+    sqrt(S1**2 + S2**2 + S3**2), not by S0.  It is 0 for unpolarized light.
     """
-    return 1 / 2 * np.arcsin(S[..., 3] / S[..., 0])
+    S = np.asarray(S, dtype=float)
+    Ip = _polarized_intensity(S)
+    ratio = np.divide(S[..., 3], Ip, out=np.zeros_like(Ip), where=Ip != 0)
+    return (1 / 2 * np.arcsin(np.clip(ratio, -1, 1)))[()]
 
 
 def ellipse_axes(S):
-    """Return the semi-major and semi-minor axes of the polarization ellipse."""
+    """
+    Return the semi-major and semi-minor axes of the polarization ellipse.
+
+    The ellipse is that of the polarized part of the light, whose intensity
+    is sqrt(S1**2 + S2**2 + S3**2).
+    """
+    S = np.asarray(S, dtype=float)
+    Ip = _polarized_intensity(S)
     absL = np.sqrt(S[..., 1] ** 2 + S[..., 2] ** 2)
-    A = np.sqrt((S[..., 0] + absL) / 2)
-    B = np.sqrt((S[..., 0] - absL) / 2)
-    return A, B
+    A = np.sqrt((Ip + absL) / 2)
+    B = np.sqrt(np.maximum(Ip - absL, 0) / 2)
+    return A[()], B[()]
 
 
 def _stokes_to_jones(S):
@@ -408,11 +414,11 @@ def _stokes_to_jones(S):
     Returns:
         Jones vector representing the polarized component of `S`.
     """
-    if S[0] == 0:
-        return np.array([0, 0])
-
     # Fraction of intensity that is polarized
     Ip = np.sqrt(S[1] ** 2 + S[2] ** 2 + S[3] ** 2)
+
+    if S[0] == 0 or Ip == 0:  # no light, or unpolarized light: no polarized part
+        return np.array([0, 0], dtype=complex)
 
     # Normalize the remaining Stokes parameters to this fraction
     Q = S[1] / Ip
@@ -448,23 +454,17 @@ def stokes_to_jones(S):
         S: Single Stokes vector with shape `(4,)` or array with shape `(n, 4)`.
 
     Returns:
-        Jones vector with shape `(2,)`, array of Jones vectors with shape `(n, 2)`,
-        or `None` for invalid array shape.
+        Jones vector with shape `(2,)`, or an array of Jones vectors with shape `(..., 2)`.
     """
-    S = np.asarray(S)
+    S = np.asarray(S, dtype=float)
+    if S.ndim == 0 or S.shape[-1] != 4:
+        raise ValueError(f"Stokes vectors must have shape (4,) or (..., 4), not {S.shape}")
     if S.ndim == 1:
         return _stokes_to_jones(S)
 
-    n, m = S.shape
-    if m != 4:
-        print(f"Wrong shape ... should be {n}x4 not {n}x{m}")
-        return None
-
-    J = np.empty(shape=(n, 2), dtype=np.ndarray)
-    for i, SS in enumerate(S):
-        J[i] = _stokes_to_jones(SS)
-
-    return J
+    flat = S.reshape(-1, 4)
+    J = np.array([_stokes_to_jones(SS) for SS in flat], dtype=complex)
+    return J.reshape(S.shape[:-1] + (2,))
 
 
 def mueller_to_jones(M):
@@ -619,7 +619,7 @@ def interpret(S):
         message = f"Physically impossible Stokes vector: sqrt(Q^2+U^2+V^2) = {pnorm:.6g} exceeds I = {S0:.6g}"
         return message
 
-    dop = _degree_of_polarization(np.array([S0, S1, S2, S3]))
+    dop = degree_of_polarization(np.array([S0, S1, S2, S3]))
     dop = np.clip(dop, 0, 1)
     eps = 1e-12
 

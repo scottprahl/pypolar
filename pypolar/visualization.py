@@ -91,6 +91,12 @@ def _jones_for_visualization(J):
     return J
 
 
+def _plot_limit(Ex0, Ey0):
+    """Return the axis limit for a sectional pattern (1 when there is no field)."""
+    the_max = max(Ex0, Ey0) * 1.2
+    return the_max if the_max > 0 else 1
+
+
 def _draw_optical_axis_3d(J, ax, last=4 * np.pi, **kwargs):
     """
     Draw the optical axis in a 3D plot.
@@ -299,7 +305,7 @@ def draw_ellipse_axes(J, ax, **kwargs):
     xx = Ex0 * np.cos(t + phix)
     yy = Ey0 * np.cos(t + phiy)
 
-    the_max = max(Ex0, Ey0) * 1.2
+    the_max = _plot_limit(Ex0, Ey0)
 
     ax.set_aspect("equal")
     ax.plot(xx, yy, "b", **kwargs)
@@ -319,7 +325,7 @@ def draw_ellipse_axes(J, ax, **kwargs):
     dy = b * np.sin(alpha)
     ax.plot([0, dx], [0, dy], "g", **kwargs)
     ax.text(dx / 2, dy / 2, "  b", color="green")
-    s = f"b / a={b / a:.2f}, "
+    s = f"b / a={(b / a if a > 0 else 0):.2f}, "
     s += rf"$\chi$={float(np.degrees(pypolar.jones.ellipticity_angle(J))):.2f}°"
     ax.text(0, -1.30 * the_max, s, ha="center")
 
@@ -348,7 +354,7 @@ def draw_ellipse_Ex_Ey(J, ax, **kwargs):
     xx = Ex0 * np.cos(t + phix)
     yy = Ey0 * np.cos(t + phiy)
 
-    the_max = max(Ex0, Ey0) * 1.2
+    the_max = _plot_limit(Ex0, Ey0)
     ax.set_aspect("equal")
     ax.plot(xx, yy, "b", **kwargs)
     ax.plot([-Ex0, -Ex0, Ex0, Ex0, -Ex0], [-Ey0, Ey0, Ey0, -Ey0, -Ey0], ":g", **kwargs)
@@ -391,7 +397,7 @@ def draw_jones_ellipse(J, simple=False, **kwargs):
     if simple:
         Ex0, Ey0 = np.abs(JJ)
         phix, phiy = np.angle(JJ)
-        the_max = max(Ex0, Ey0) * 1.2
+        the_max = _plot_limit(Ex0, Ey0)
         t = np.linspace(0, 2 * np.pi, 100)
         xx = Ex0 * np.cos(t + phix)
         yy = Ey0 * np.cos(t + phiy)
@@ -417,9 +423,11 @@ def draw_jones_ellipse(J, simple=False, **kwargs):
     fig = plt.figure(figsize=(8, 4))
     gs = gridspec.GridSpec(1, 2, width_ratios=[1, 1])
     ax1 = plt.subplot(gs[0])
-    draw_ellipse_axes(JJ, ax1, **kwargs)
+    # a static ellipse is the same for J and conj(J), so the panels take the
+    # user's J and their labels (phases, chi) are in the user's convention
+    draw_ellipse_axes(J, ax1, **kwargs)
     ax2 = plt.subplot(gs[1])
-    draw_ellipse_Ex_Ey(JJ, ax2, **kwargs)
+    draw_ellipse_Ex_Ey(J, ax2, **kwargs)
     artists = {
         "ax1_lines": list(ax1.lines),
         "ax1_texts": list(ax1.texts),

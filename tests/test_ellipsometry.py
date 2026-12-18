@@ -608,5 +608,79 @@ class TestTompkinsIreneHandbook(unittest.TestCase):
             self.assertGreater(signal(-P1, -psi), 1e-4)
 
 
+
+class TestReviewRegressions(unittest.TestCase):
+    """Regressions for bugs found in the December 2026 review."""
+
+    phi = np.linspace(0, 2 * np.pi, 72, endpoint=False)
+
+    def test_rho_from_PSA_any_polarizer_angle(self):
+        """rho_from_PSA recovers rho for polarizer angles outside (0, 90°)."""
+        for m in (1.5 - 0.2j, 3.5 - 3j, 0.2 - 3.5j):
+            rho = el.rho_from_m(m, np.radians(70))
+            for P_deg in (30, -30, 120, 150, -60):
+                with self.subTest(m=m, P=P_deg):
+                    P = np.radians(P_deg)
+                    signal = el.rotating_analyzer_signal_from_rho(self.phi, rho, P)
+                    rho_fit, _ = el.rho_from_PSA(self.phi, signal, P)
+                    self.assertAlmostEqual(rho_fit, rho, places=10)
+
+    def test_rho_from_PSA_noisy_linear_light_is_finite(self):
+        """Noise near Delta = 0 must not push arccos outside [-1, 1]."""
+        np.random.seed(0)
+        rho = np.exp(0.001j)
+        P = np.radians(45)
+        signal = el.rotating_analyzer_signal_from_rho(self.phi, rho, P, noise=0.01)
+        rho_fit, _ = el.rho_from_PSA(self.phi, signal, P)
+        self.assertTrue(np.isfinite(rho_fit))
+        self.assertAlmostEqual(abs(rho_fit), 1, delta=0.05)
+
+    def test_signal_from_m_average_and_shape(self):
+        """The signal from m has the requested average and matches the signal from rho."""
+        m, theta = 1.5 - 0.2j, np.radians(70)
+        rho = el.rho_from_m(m, theta)
+        for P_deg in (30, 120):
+            with self.subTest(P=P_deg):
+                P = np.radians(P_deg)
+                signal = el.rotating_analyzer_signal_from_m(self.phi, m, theta, P, average=3)
+                self.assertAlmostEqual(np.mean(signal), 3)
+                expected = el.rotating_analyzer_signal_from_rho(self.phi, rho, P, average=3)
+                np.testing.assert_allclose(signal, expected, atol=1e-12)
+
+    def test_signal_with_scalar_phi(self):
+        """The signal generators accept a single analyzer angle."""
+        phi = 0.3
+        rho = 0.5 + 0.2j
+        array_value = el.rotating_analyzer_signal(np.array([phi]), 1, 0.2, 0.1)[0]
+        self.assertAlmostEqual(el.rotating_analyzer_signal(phi, 1, 0.2, 0.1), array_value)
+        self.assertAlmostEqual(el.RAE_from_rho(phi, rho, 0.5), el.RAE_from_rho(np.array([phi]), rho, 0.5)[0])
+        self.assertAlmostEqual(
+            el.rotating_analyzer_signal_from_rho(phi, rho, 0.5),
+            el.rotating_analyzer_signal_from_rho(np.array([phi]), rho, 0.5)[0],
+        )
+        self.assertAlmostEqual(
+            el.rotating_analyzer_signal_from_m(phi, 1.5, 1.0, 0.5),
+            el.rotating_analyzer_signal_from_m(np.array([phi]), 1.5, 1.0, 0.5)[0],
+        )
+
+    def test_m_from_rho_input_types(self):
+        """m_from_rho accepts scalars, 0-d arrays, lists and arrays."""
+        rhos = [0.3 + 0.1j, 0.2 - 0.1j]
+        expected = [el.m_from_rho(r, 1.0) for r in rhos]
+        self.assertIsInstance(expected[0], complex)
+        np.testing.assert_allclose(el.m_from_rho(rhos, 1.0), expected)
+        np.testing.assert_allclose(el.m_from_rho(np.array(rhos), 1.0), expected)
+        self.assertAlmostEqual(complex(el.m_from_rho(np.array(rhos[0]), 1.0)), expected[0])
+
+    def test_m_from_rho_branch_matches_fresnel(self):
+        """Both inversions return an absorbing index (Im m <= 0), even for Delta < 0."""
+        for rho in (0.3 * np.exp(-2j), 0.3 * np.exp(2j), 0.5 * np.exp(-0.5j)):
+            with self.subTest(rho=rho):
+                m1 = el.m_from_rho(rho, 1.0)
+                m2 = fresnel.ellipsometry_index(rho, 1.0)
+                self.assertLessEqual(np.imag(m1), 0)
+                self.assertAlmostEqual(m1, m2)
+
+
 if __name__ == "__main__":
     unittest.main()

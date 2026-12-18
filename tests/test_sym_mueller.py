@@ -282,5 +282,22 @@ class TestSymMuellerParity(unittest.TestCase):
         self.assertEqual(sym_mueller.ellipse_orientation(sym_mueller.stokes_right_circular()), 0)
 
 
+
+class TestSymPartialPolarization(unittest.TestCase):
+    """The symbolic ellipse helpers describe the polarized part, like the numeric ones."""
+
+    def test_partially_polarized(self):
+        """Symbolic and numeric agree for partially polarized and unpolarized light."""
+        for S in ([1, 0, 0, sympy.Rational(1, 2)], [2, sympy.Rational(1, 2), 0, 0], [1, 0, 0, 0]):
+            with self.subTest(S=S):
+                SS = sympy.Matrix(S)
+                Sn = np.array(S, dtype=float)
+                self.assertAlmostEqual(float(sym_mueller.ellipticity_angle(SS)), mueller.ellipticity_angle(Sn))
+                A, B = sym_mueller.ellipse_axes(SS)
+                An, Bn = mueller.ellipse_axes(Sn)
+                self.assertAlmostEqual(float(A), An)
+                self.assertAlmostEqual(float(B), Bn)
+
+
 if __name__ == "__main__":
     unittest.main()

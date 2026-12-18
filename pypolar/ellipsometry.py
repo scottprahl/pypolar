@@ -57,7 +57,6 @@ __all__ = (
     "rotating_analyzer_signal_from_rho",
     "rotating_analyzer_signal_from_m",
     "find_fourier",
-    "rho_from_rotating_analyzer_data",
     "rho_from_PSA",
     "m_from_rotating_analyzer_data",
 )
@@ -161,18 +160,16 @@ def m_from_rho(rho, theta_i, deg=False):
         theta = np.radians(theta_i)
     else:
         theta = theta_i
+    scalar = np.isscalar(rho) and np.isscalar(theta)
+    rho = np.asarray(rho, dtype=complex)
     e_index = np.sqrt(1 - 4 * rho * np.sin(theta) ** 2 / (1 + rho) ** 2)
 
-    # choose proper branch
-    if np.isscalar(rho):
-        if np.angle(rho) < 0:
-            e_index = np.conjugate(e_index)
-    else:
-        for i, r in enumerate(rho):
-            if np.angle(r) < 0:
-                e_index[i] = np.conjugate(e_index[i])
-
-    return np.tan(theta) * e_index
+    # choose the absorbing branch (imaginary part <= 0, since m = n - jk)
+    e_index = np.where(np.imag(e_index) > 0, np.conjugate(e_index), e_index)
+    m = np.tan(theta) * e_index
+    if scalar:
+        return m.item()
+    return m
 
 
 def m_from_tanpsi_and_Delta(tanpsi, Delta, theta_i, deg=False):
@@ -383,7 +380,7 @@ def rotating_analyzer_signal(phi, IDC, IS, IC, noise=0, deg=False):
     else:
         phi_radians = phi
     base = IDC + IS * np.sin(2 * phi_radians) + IC * np.cos(2 * phi_radians)
-    noise = np.random.normal(0, noise, len(phi))
+    noise = np.random.normal(0, noise, np.shape(phi))
     return base + noise
 
 
@@ -429,7 +426,7 @@ def RAE_from_rho(phi, rho, P, average=1, noise=0, deg=False):
     beta = (2 * tanpsi * np.cos(Delta) * tanP) / denom
     base = 1 + alpha * np.cos(2 * phi_radians) + beta * np.sin(2 * phi_radians)
 
-    noise = np.random.normal(0, noise, len(phi_radians))
+    noise = np.random.normal(0, noise, np.shape(phi_radians))
     return average * base + noise
 
 
@@ -479,7 +476,7 @@ def rotating_analyzer_signal_from_rho(phi, rho, P, QWP=False, average=1, noise=0
         alpha = (tanpsi**2 - tanP**2) / denom
         beta = (2 * tanpsi * np.cos(Delta) * tanP) / denom
     base = 1 + alpha * np.cos(2 * phi_radians) + beta * np.sin(2 * phi_radians)
-    noise = np.random.normal(0, noise, len(phi))
+    noise = np.random.normal(0, noise, np.shape(phi))
     return average * base + noise
 
 
@@ -506,10 +503,11 @@ def rotating_analyzer_signal_from_m(phi, m, theta_i, P, average=1, noise=0, deg=
         P_r = P
         phi_r = phi
 
-    par = pypolar.fresnel.r_par_amplitude(m, theta_i, deg=deg) * np.cos(P_r) * np.cos(phi_r)
-    per = pypolar.fresnel.r_per_amplitude(m, theta_i, deg=deg) * np.sin(P_r) * np.sin(phi_r)
-    base = np.cos(P_r) ** 2 * abs(par + per) ** 2
-    noise = np.random.normal(0, noise, len(phi))
+    par = pypolar.fresnel.r_par_amplitude(m, theta_i, deg=deg) * np.cos(P_r)
+    per = pypolar.fresnel.r_per_amplitude(m, theta_i, deg=deg) * np.sin(P_r)
+    # the analyzer passes par*cos(phi) + per*sin(phi); its average over phi is (|par|^2 + |per|^2)/2
+    base = abs(par * np.cos(phi_r) + per * np.sin(phi_r)) ** 2 / ((abs(par) ** 2 + abs(per) ** 2) / 2)
+    noise = np.random.normal(0, noise, np.shape(phi))
     return average * base + noise
 
 
@@ -616,8 +614,12 @@ def rho_from_PSA(phi, signal, P, deg=False):
         phi_radians = phi
 
     I_ave, alpha, beta = find_fourier(phi_radians, signal)
-    tanpsi = np.sqrt((1 + alpha) / (1 - alpha)) * abs(np.tan(P_radians))
-    Delta = np.arccos(beta / np.sqrt(1 - alpha**2))
+    tanP = np.tan(P_radians)
+    tanpsi = np.sqrt((1 + alpha) / (1 - alpha)) * abs(tanP)
+    # beta = 2 tan(psi) tan(P) cos(Delta) / (tan(psi)^2 + tan(P)^2), so the sign of tan(P) matters;
+    # clip because noise can push the ratio just outside [-1, 1]
+    cos_Delta = np.sign(tanP) * beta / np.sqrt(1 - alpha**2)
+    Delta = np.arccos(np.clip(cos_Delta, -1, 1))
     rho = tanpsi * np.exp(1j * Delta)
     fit = I_ave * (1 + alpha * np.cos(2 * phi_radians) + beta * np.sin(2 * phi_radians))
     return rho, fit

@@ -4,7 +4,7 @@ Useful routines for planar-interface Fresnel calculations.
 The functions in this module assume two semi-infinite media with a planar
 interface. Light is incident from a medium with real refractive index `n_i`
 (default 1), onto a medium with complex refractive index `m`. Absorbing media
-follow the `pypolar` convention `m = n - 1j * n * kappa`.
+follow the `pypolar` convention `m = n - 1j * k`.
 
 Angles are measured from the surface normal. Set `deg=True` when passing
 angles in degrees.
@@ -37,6 +37,7 @@ Ellipsometry helpers::
 """
 
 import numpy as np
+import scipy.optimize
 
 __all__ = (
     "brewster",
@@ -108,10 +109,30 @@ def brewster(m, n_i=1, deg=False):
 
     Returns:
         Brewster's angle from normal to surface           [radians/degrees]
+
+    For an absorbing medium (complex `m`) R_par never reaches zero and this
+    returns the pseudo-Brewster angle, where R_par is smallest.
     """
+    m_arr = np.asarray(m)
+    if np.iscomplexobj(m_arr) and np.any(np.imag(m_arr) != 0):
+        theta = np.vectorize(_pseudo_brewster, otypes=[float])(m_arr, n_i)
+        if np.ndim(theta) == 0:
+            theta = theta.item()
+    else:
+        theta = np.arctan2(np.real(m_arr), n_i)
+        if np.isscalar(m) and np.isscalar(n_i):
+            theta = theta.item()
     if deg:
-        return np.degrees(np.arctan2(m, n_i))
-    return np.arctan2(m, n_i)
+        return np.degrees(theta)
+    return theta
+
+
+def _pseudo_brewster(m, n_i):
+    """Return the angle that minimizes R_par for a single (complex) index."""
+    result = scipy.optimize.minimize_scalar(
+        lambda theta: R_par(m, theta, n_i=n_i), bounds=(0, np.pi / 2), method="bounded", options={"xatol": 1e-12}
+    )
+    return result.x
 
 
 def critical(m, n_i=1, deg=False):
@@ -447,4 +468,9 @@ def ellipsometry_index(rho, theta_i, n_i=1, deg=False):
     """
     theta = _validate_incidence_angle(theta_i, deg=deg)
     e_index = np.sqrt(1 - 4 * rho * np.sin(theta) ** 2 / (1 + rho) ** 2)
-    return np.real_if_close(n_i * np.tan(theta) * e_index)
+    # choose the absorbing branch (imaginary part <= 0), as ellipsometry.m_from_rho does
+    e_index = np.where(np.imag(e_index) > 0, np.conjugate(e_index), e_index)
+    m = np.real_if_close(n_i * np.tan(theta) * e_index)
+    if np.ndim(m) == 0:
+        return m.item()
+    return m

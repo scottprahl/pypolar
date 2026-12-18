@@ -50,6 +50,8 @@ Converting to Mueller formalism::
     * jones_to_stokes(jones_vector)
 """
 
+import sys
+
 import numpy as np
 import pypolar.fresnel
 
@@ -101,14 +103,19 @@ def use_alternate_convention(state):
     represented by exp(j*(omega * t - k * z)) and that the perspective
     when viewing a sectional pattern is to look back along the
     optical axis towards the source.  This is the most commonly used
-    convention, but there are noteable exceptions (Wikipedia, Fowler, and
-    Hecht (sometimes).
+    convention, but there are notable exceptions (Wikipedia, Fowles, and
+    Hecht (sometimes)).
 
     Call this function once at the beginning and everything should
-    be just fine.
+    be just fine.  The setting is shared by the numeric (`jones`, `mueller`,
+    `visualization`) and symbolic (`sym_jones`, `sym_mueller`) modules, so
+    `pypolar.use_alternate_convention()` changes all of them.
     """
     global alternate_sign_convention
-    alternate_sign_convention = state
+    alternate_sign_convention = bool(state)
+    sym_jones = sys.modules.get("pypolar.sym_jones")  # imported only if in use (it needs sympy)
+    if sym_jones is not None:  # pragma: no branch  (pypolar/__init__ always imports it)
+        sym_jones.alternate_sign_convention = alternate_sign_convention
 
 
 def op_linear_polarizer(theta):
@@ -331,9 +338,9 @@ def field_elliptical(azimuth, elliptic_angle, phi_x=0, E_0=1):
     ca = np.cos(azimuth)
     sa = np.sin(azimuth)
 
-    J = E_0 * np.array([ca * ce - sa * se * 1j, sa * ce + ca * se * 1j])
+    J = E_0 * np.stack(np.broadcast_arrays(ca * ce - sa * se * 1j, sa * ce + ca * se * 1j), axis=-1)
 
-    J *= np.exp(1j * (phi_x - np.angle(J[0])))
+    J = J * np.exp(1j * (phi_x - np.angle(J[..., 0])))[..., np.newaxis]
 
     if alternate_sign_convention:
         return np.conjugate(J)
@@ -480,13 +487,15 @@ def normalize(J, preserve_global_phase=True):
 
 
 def intensity(J):
-    """Return the intensity."""
+    """Return the intensity abs(Ex)**2 + abs(Ey)**2 of a Jones vector (or array of them)."""
+    J = np.asarray(J)
     inten = abs(J[..., 0]) ** 2 + abs(J[..., 1]) ** 2
     return inten
 
 
 def phase(J):
-    """Return the phase."""
+    """Return the phase difference angle(Ey) - angle(Ex), between -pi and pi."""
+    J = np.asarray(J)
     gamma = np.angle(J[..., 1]) - np.angle(J[..., 0])
     # Keep the phase difference on the principal branch [-pi, pi]
     # so equivalent Jones vectors do not differ by 2*pi multiples.
@@ -495,6 +504,7 @@ def phase(J):
 
 def _ellipticity_handedness(J):
     """Return handedness sign term proportional to the Stokes S3 component (> 0 for right-handed)."""
+    J = np.asarray(J)
     h = np.imag(np.conjugate(J[..., 0]) * J[..., 1])
     return -h if alternate_sign_convention else h  # handedness is physical: same in both conventions
 
@@ -506,7 +516,8 @@ def ellipse_azimuth(J):
     The polarization ellipse is rotated by this angle (called
     the azimuth) relative to the laboratory frame.
     """
-    Ex0, Ey0 = np.abs(J)
+    J = np.asarray(J)
+    Ex0, Ey0 = np.abs(J[..., 0]), np.abs(J[..., 1])
     delta = phase(J)
     numer = 2 * Ex0 * Ey0 * np.cos(delta)
     denom = Ex0**2 - Ey0**2
@@ -529,7 +540,8 @@ def ellipse_axes(J):
 
     Twice these values will be the semi - major or semi - minor diameters.
     """
-    Ex0, Ey0 = np.abs(J)
+    J = np.asarray(J)
+    Ex0, Ey0 = np.abs(J[..., 0]), np.abs(J[..., 1])
     alpha = ellipse_azimuth(J)
     delta = phase(J)
     C = np.cos(alpha)
@@ -538,7 +550,7 @@ def ellipse_axes(J):
     bsqr = (Ex0 * S) ** 2 + (Ey0 * C) ** 2 - 2 * Ex0 * Ey0 * C * S * np.cos(delta)
     a = np.sqrt(abs(asqr))
     b = np.sqrt(abs(bsqr))
-    return max(a, b), min(a, b)
+    return np.maximum(a, b), np.minimum(a, b)
 
 
 def ellipticity(J):
@@ -553,9 +565,9 @@ def ellipticity(J):
     LCP to Linear Polarization to RCP.
     """
     a, b = ellipse_axes(J)
-    if _ellipticity_handedness(J) < 0:
-        return -b / a
-    return b / a
+    ratio = np.divide(b, a, out=np.zeros_like(a), where=a > 0)  # zero field: 0, as ellipticity_angle gives
+    ratio = np.where(_ellipticity_handedness(J) < 0, -ratio, ratio)
+    return ratio[()]
 
 
 def ellipticity_angle(J):
@@ -569,10 +581,7 @@ def ellipticity_angle(J):
     """
     a, b = ellipse_axes(J)  # a >= b >= 0
     epsilon = np.arctan2(b, a)
-
-    if _ellipticity_handedness(J) < 0:
-        return -epsilon
-    return epsilon
+    return np.where(_ellipticity_handedness(J) < 0, -epsilon, epsilon)[()]
 
 
 def amplitude_ratio(J):
@@ -582,21 +591,21 @@ def amplitude_ratio(J):
     This is the amplitude of the vibrations along y measured
     relative to the amplitude along x, abs(Ey) / abs(Ex).
     """
-    Ex0, Ey0 = np.abs(J)
-    if Ex0 == 0:
-        return np.inf
-    return Ey0 / Ex0
+    J = np.asarray(J, dtype=complex)
+    Ex0, Ey0 = np.abs(J[..., 0]), np.abs(J[..., 1])
+    ratio = np.divide(Ey0, Ex0, out=np.full_like(Ex0, np.inf), where=Ex0 != 0)
+    return ratio[()]
 
 
 def amplitude_ratio_angle(J):
     """
-    Return the ratio of electric fields.
+    Return the angle whose tangent is the ratio of electric fields.
 
     The tangent of this angle is the ratio of electric fields in
     the y and x directions.
     """
-    Ex0, Ey0 = np.abs(J)
-    psi = np.arctan2(Ey0, Ex0)
+    J = np.asarray(J)
+    psi = np.arctan2(np.abs(J[..., 1]), np.abs(J[..., 0]))
     return psi
 
 
@@ -607,9 +616,12 @@ def polarization_variable(J):
     This reduces the Jones vector to a single complex number and is useful
     when the amplitude and absolute - phase are of secondary interest.  These
     are eliminated and chi is representative of the polarization state
-    in the complex plane.
+    in the complex plane.  It is infinite when Ex is zero.
     """
-    return J[1] / J[0]
+    J = np.asarray(J, dtype=complex)
+    Ex, Ey = J[..., 0], J[..., 1]
+    chi = np.divide(Ey, Ex, out=np.full_like(Ex, np.inf), where=Ex != 0)
+    return chi[()]
 
 
 def poincare_point(J):
@@ -672,15 +684,15 @@ def _jones_to_stokes(J):
     """
     if alternate_sign_convention:  # Stokes vectors are physical: the same in both conventions
         J = np.conjugate(J)
-    Ex = abs(J[0])
-    Ey = abs(J[1])
+    Ex = abs(J[..., 0])
+    Ey = abs(J[..., 1])
     phi = phase(J)
 
     S0 = Ex**2 + Ey**2
     S1 = Ex**2 - Ey**2
     S2 = 2 * Ex * Ey * np.cos(phi)
     S3 = 2 * Ex * Ey * np.sin(phi)
-    return np.array([S0, S1, S2, S3])
+    return np.stack((S0, S1, S2, S3), axis=-1)
 
 
 def jones_to_stokes(J):
@@ -688,21 +700,13 @@ def jones_to_stokes(J):
     Convert Jones vector to Stokes vector.
 
     Args:
-        J: Jones vector
+        J: Jones vector with shape `(2,)` or `(2, 1)`, or an array of them with shape `(..., 2)`
     Returns:
-        Stokes vector
+        Stokes vector with shape `(4,)`, or an array with shape `(..., 4)`
     """
     J = np.asarray(J)
-    if J.ndim == 1:
-        return _jones_to_stokes(J)
-
-    n, m = J.shape
-    if m != 2:
-        print(f"Wrong shape ... should be {n}x2 not {n}x{m}")
-        return None
-
-    S = np.empty(shape=(n, 4), dtype=np.ndarray)
-    for i, JJ in enumerate(J):
-        S[i] = _jones_to_stokes(JJ)
-
-    return S
+    if J.shape == (2, 1):  # column vector
+        J = J[:, 0]
+    if J.ndim == 0 or J.shape[-1] != 2:
+        raise ValueError(f"Jones vectors must have shape (2,) or (..., 2), not {J.shape}")
+    return _jones_to_stokes(J)

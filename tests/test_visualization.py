@@ -469,3 +469,35 @@ class TestPoincareHelpers(unittest.TestCase):
         self.assertAlmostEqual(frames[1] - frames[0], -2 * np.pi / 8)
         self.assertGreater(frames[-1], -2 * np.pi + 1e-9)
         ani._draw_was_started = True  # silence "deleted without rendering" on garbage collection
+
+
+
+class TestReviewRegressions(unittest.TestCase):
+    """Regressions for ellipse labels and zero fields found in the December 2026 review."""
+
+    def tearDown(self):
+        """Close figures and restore the default convention."""
+        jones.use_alternate_convention(False)
+        plt.close("all")
+
+    def test_chi_label_alternate_convention(self):
+        """The chi label matches jones.ellipticity_angle in the alternate convention."""
+        jones.use_alternate_convention(True)
+        J = jones.field_elliptical(0.3, np.radians(22.5))
+        _, (ax1, ax2), _ = visualization.draw_jones_ellipse(J)
+        chi = np.degrees(jones.ellipticity_angle(J))
+        self.assertAlmostEqual(chi, 22.5)
+        texts = " ".join(t.get_text() for t in ax1.texts)
+        self.assertIn(rf"$\chi$={chi:.2f}°", texts)
+        phix = np.degrees(np.angle(J[0]))
+        texts = " ".join(t.get_text() for t in ax2.texts)
+        self.assertIn(rf"$\phi_x$={phix:.2f}°", texts)
+
+    def test_unpolarized_and_zero_field(self):
+        """Unpolarized light and a zero field draw without errors or warnings."""
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            visualization.draw_stokes_ellipse([1, 0, 0, 0])
+            visualization.draw_jones_ellipse(np.array([0, 0]))
+            plt.figure()
+            visualization.draw_jones_ellipse(np.array([0, 0]), simple=True)

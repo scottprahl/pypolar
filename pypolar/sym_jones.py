@@ -46,6 +46,7 @@ Converting to Mueller formalism::
 """
 
 import sympy
+from pypolar import jones
 from pypolar import sym_fresnel
 
 __all__ = (
@@ -82,13 +83,17 @@ __all__ = (
     "jones_to_stokes",
 )
 
-alternate_sign_convention = False
+alternate_sign_convention = jones.alternate_sign_convention  # shared with pypolar.jones
 
 
 def use_alternate_convention(state):
-    """Set the sign convention used by symbolic Jones field constructors."""
-    global alternate_sign_convention
-    alternate_sign_convention = state
+    """
+    Set the sign convention used for Jones calculus.
+
+    The setting is shared with the numeric modules: this calls
+    `pypolar.jones.use_alternate_convention()`, which changes both.
+    """
+    jones.use_alternate_convention(state)
 
 
 def op_linear_polarizer(theta):

@@ -375,5 +375,41 @@ class TestEnergyConservation(unittest.TestCase):
         np.testing.assert_allclose(fresnel.T_per(m, th), 0, atol=1e-15)
 
 
+
+class TestBrewsterComplex(unittest.TestCase):
+    """Brewster's angle for absorbing media (pseudo-Brewster angle)."""
+
+    def test_real_index_unchanged(self):
+        """A real index (or one with zero imaginary part) gives arctan(m / n_i)."""
+        self.assertAlmostEqual(fresnel.brewster(1.5), np.arctan(1.5))
+        self.assertAlmostEqual(fresnel.brewster(1.5 + 0j), np.arctan(1.5))
+        self.assertAlmostEqual(fresnel.brewster(1.5, n_i=1.33, deg=True), np.degrees(np.arctan(1.5 / 1.33)))
+        np.testing.assert_allclose(fresnel.brewster(np.array([1.5, 2])), np.arctan([1.5, 2]))
+
+    def test_complex_index_minimizes_R_par(self):
+        """For complex m the returned angle is where R_par is smallest."""
+        for m in (1.5 - 0.1j, 3 - 3j, 0.2 - 3.5j):
+            with self.subTest(m=m):
+                theta = fresnel.brewster(m)
+                R = fresnel.R_par(m, theta)
+                self.assertLess(R, fresnel.R_par(m, theta - 1e-3))
+                self.assertLess(R, fresnel.R_par(m, theta + 1e-3))
+
+    def test_complex_index_array_and_degrees(self):
+        """Arrays of complex indices and deg=True work."""
+        m = [1.5 - 0.1j, 3 - 3j]
+        theta = fresnel.brewster(m)
+        self.assertEqual(theta.shape, (2,))
+        self.assertAlmostEqual(fresnel.brewster(m[0], deg=True), np.degrees(theta[0]))
+
+
+    def test_ellipsometry_index_branch(self):
+        """ellipsometry_index returns absorbing indices for scalars and arrays, even for Delta < 0."""
+        m = np.array([1.5 - 0.2j, 3.5 - 3j])
+        rho = fresnel.ellipsometry_rho(m, 1.0)
+        np.testing.assert_allclose(fresnel.ellipsometry_index(rho, 1.0), m)
+        self.assertLessEqual(np.imag(fresnel.ellipsometry_index(0.3 * np.exp(-2j), 1.0)), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

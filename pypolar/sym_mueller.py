@@ -360,21 +360,28 @@ def ellipticity_angle(S):
     """
     Return ellipticity of the polarization ellipse.
 
-    The ellipticity of the polarization ellipse (often
-    represented by chi)
+    The ellipticity of the polarization ellipse (often represented by chi)
+    of the polarized part of the light: S3 is divided by the polarized
+    intensity sqrt(S1**2 + S2**2 + S3**2), not by S0.  It is 0 for
+    unpolarized light.
     """
-    return sympy.asin(S[3] / S[0]) / 2
+    Ip = sympy.sqrt(S[1] ** 2 + S[2] ** 2 + S[3] ** 2)
+    if Ip == 0:
+        return sympy.S.Zero
+    return sympy.asin(S[3] / Ip) / 2
 
 
 def ellipse_axes(S):
     """
     Return the semi-major and semi-minor axes.
 
-    These are the axes of the polarization ellipse.
+    These are the axes of the polarization ellipse of the polarized part of
+    the light, whose intensity is sqrt(S1**2 + S2**2 + S3**2).
     """
+    Ip = sympy.sqrt(S[1] ** 2 + S[2] ** 2 + S[3] ** 2)
     absL = sympy.sqrt(S[1] ** 2 + S[2] ** 2)
-    A = sympy.sqrt((S[0] + absL) / 2)
-    B = sympy.sqrt((S[0] - absL) / 2)
+    A = sympy.sqrt((Ip + absL) / 2)
+    B = sympy.sqrt((Ip - absL) / 2)
     return A, B
 
 

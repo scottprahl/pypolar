@@ -330,10 +330,11 @@ class TestBasic(unittest.TestCase):
         M_hwp = jones.jones_op_to_mueller_op(jones.op_half_wave_plate(theta))
         self.assertTrue(np.allclose(M_hwp, mueller.op_half_wave_plate(theta)))
 
-    def test_jones_to_stokes_wrong_shape_returns_none(self):
-        """Jones-to-Stokes should return None for inputs that are not n x 2."""
-        bad = np.ones((2, 3))
-        self.assertIsNone(jones.jones_to_stokes(bad))
+    def test_jones_to_stokes_wrong_shape_raises(self):
+        """Jones-to-Stokes should raise for inputs that are not (..., 2)."""
+        for bad in (np.ones((2, 3)), np.ones(3), 1.0):
+            with self.subTest(shape=np.shape(bad)), self.assertRaises(ValueError):
+                jones.jones_to_stokes(bad)
 
 
 class TestAlternateConvention(unittest.TestCase):
@@ -437,6 +438,88 @@ class TestEllipseHelpers(unittest.TestCase):
                 self.assertGreaterEqual(a, b)
                 self.assertAlmostEqual(a**2 + b**2, jones.intensity(J))
                 self.assertAlmostEqual(abs(jones.ellipticity_angle(J)), abs(chi))
+
+
+
+class TestReviewRegressions(unittest.TestCase):
+    """Regressions for list, array and edge-case inputs found in the December 2026 review."""
+
+    vectors = np.array([[1, 0], [1, 1j], [1, 1], [0.3, -0.2 + 0.5j], [0, 1]], dtype=complex)
+
+    def test_list_input(self):
+        """Interpretation functions accept plain lists."""
+        self.assertAlmostEqual(jones.intensity([1, 1j]), 2)
+        self.assertAlmostEqual(jones.phase([1, 1j]), np.pi / 2)
+        self.assertAlmostEqual(jones.ellipticity_angle([1, 1j]), np.pi / 4)
+
+    def test_arrays_of_vectors(self):
+        """Every interpretation function works on an (N, 2) array, element by element."""
+        funcs = (
+            jones.intensity,
+            jones.phase,
+            jones.ellipse_azimuth,
+            jones.ellipse_orientation,
+            jones.ellipticity,
+            jones.ellipticity_angle,
+            jones.amplitude_ratio,
+            jones.amplitude_ratio_angle,
+            jones.polarization_variable,
+        )
+        for func in funcs:
+            with self.subTest(func=func.__name__):
+                expected = [func(v) for v in self.vectors]
+                np.testing.assert_allclose(func(self.vectors), expected)
+        a, b = jones.ellipse_axes(self.vectors)
+        for i, v in enumerate(self.vectors):
+            self.assertAlmostEqual(a[i], jones.ellipse_axes(v)[0])
+            self.assertAlmostEqual(b[i], jones.ellipse_axes(v)[1])
+
+    def test_jones_to_stokes_array(self):
+        """An (N, 2) array gives a float (N, 4) array; a column vector is accepted."""
+        S = jones.jones_to_stokes(self.vectors)
+        self.assertEqual(S.shape, (5, 4))
+        self.assertEqual(S.dtype, float)
+        for i, v in enumerate(self.vectors):
+            np.testing.assert_allclose(S[i], jones.jones_to_stokes(v))
+        np.testing.assert_allclose(jones.jones_to_stokes(np.array([[1], [1j]])), [2, 0, 0, 2], atol=1e-12)
+        self.assertEqual(jones.jones_to_stokes(np.ones((3, 4, 2))).shape, (3, 4, 4))
+
+    def test_field_elliptical_array_shape(self):
+        """field_elliptical returns (N, 2) for array angles, like field_linear."""
+        azimuth = np.array([0, 0.5, 1.0])
+        J = jones.field_elliptical(azimuth, 0.2, phi_x=0.3)
+        self.assertEqual(J.shape, (3, 2))
+        self.assertEqual(jones.field_linear(azimuth).shape, (3, 2))
+        for i, az in enumerate(azimuth):
+            np.testing.assert_allclose(J[i], jones.field_elliptical(az, 0.2, phi_x=0.3))
+
+    def test_zero_field(self):
+        """A zero field has zero ellipticity, as its ellipticity angle already was."""
+        self.assertEqual(jones.ellipticity([0, 0]), 0)
+        self.assertEqual(jones.ellipticity_angle([0, 0]), 0)
+
+    def test_convention_is_shared(self):
+        """The numeric, symbolic and top-level switches all change one shared setting."""
+        import pypolar  # pylint: disable=import-outside-toplevel
+        from pypolar import sym_jones  # pylint: disable=import-outside-toplevel
+
+        try:
+            for switch in (jones.use_alternate_convention, sym_jones.use_alternate_convention):
+                for state in (True, False):
+                    with self.subTest(switch=switch.__module__, state=state):
+                        switch(state)
+                        self.assertIs(jones.alternate_sign_convention, state)
+                        self.assertIs(sym_jones.alternate_sign_convention, state)
+            pypolar.use_alternate_convention(True)
+            self.assertTrue(jones.alternate_sign_convention)
+        finally:
+            jones.use_alternate_convention(False)
+
+    def test_polarization_variable_without_Ex(self):
+        """With Ex = 0 the polarization variable is infinite, as amplitude_ratio is."""
+        self.assertTrue(np.isinf(jones.polarization_variable([0, 1])))
+        self.assertTrue(np.isinf(jones.polarization_variable(np.array([0, 1]))))
+        self.assertTrue(np.isinf(jones.amplitude_ratio([0, 1])))
 
 
 if __name__ == "__main__":

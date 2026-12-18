@@ -21,6 +21,12 @@ Conventions* notebook explains where each book differs from pypolar and lists th
 errata found. If your results depend on any of the functions above, check them after
 upgrading.
 
+Use the functions through their submodules (``from pypolar import jones, mueller``).
+The top-level names such as ``pypolar.intensity`` are deprecated: they now issue a
+`FutureWarning` and will be removed in the next release. Each was the version from the
+last submodule that defined it, usually a symbolic one, so ``pypolar.intensity`` of a
+Jones vector quietly returned the wrong answer.
+
 Detailed changes:
 
 * fix `tanpsi_Delta_from_rho()` returning Delta off by pi when Re(rho) < 0; now also accepts arrays.
@@ -66,6 +72,7 @@ Detailed changes:
 * `fresnel.brewster()` returns the pseudo-Brewster angle (minimum of R_par) for complex m instead of raising TypeError.
 * the rotating-analyzer signal generators accept a single analyzer angle.
 * `use_alternate_convention()` in `jones`, `sym_jones` and the top-level `pypolar` namespace now changes one shared setting; `pypolar.use_alternate_convention()` previously left the numeric modules and plots unchanged.
+* deprecate the top-level function names (``pypolar.intensity``, ``pypolar.op_linear_polarizer`` and so on): they issue a `FutureWarning` naming the submodules to use instead and will be removed in the next release. The submodules (``pypolar.jones``, ``pypolar.mueller``, ...) are now the top-level interface, and ``from pypolar import *`` imports only them.
 * `mueller.ellipticity_angle()` and `ellipse_axes()` (numeric and symbolic) describe the polarized part of partially polarized light (S3 / sqrt(S1^2+S2^2+S3^2), not S3 / S0) and return 0 for unpolarized light.
 * `mueller.stokes_to_jones()` returns [0, 0] for unpolarized light instead of NaN.
 * Jones and Stokes interpretation functions accept plain lists and arrays of vectors (shape (..., 2) or (..., 4)); `jones_to_stokes()` and `stokes_to_jones()` return float/complex arrays instead of object arrays and raise ValueError for a wrong shape instead of printing and returning None; `jones.field_elliptical()` returns shape (N, 2) for array angles like the other field constructors; the Stokes constructors keep the Stokes index last for N-d input.

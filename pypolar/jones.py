@@ -109,7 +109,8 @@ def use_alternate_convention(state):
     Call this function once at the beginning and everything should
     be just fine.  The setting is shared by the numeric (`jones`, `mueller`,
     `visualization`) and symbolic (`sym_jones`, `sym_mueller`) modules, so
-    `pypolar.use_alternate_convention()` changes all of them.
+    `pypolar.jones.use_alternate_convention()` and
+    `pypolar.sym_jones.use_alternate_convention()` both change all of them.
     """
     global alternate_sign_convention
     alternate_sign_convention = bool(state)

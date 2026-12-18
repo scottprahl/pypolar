@@ -510,7 +510,8 @@ class TestReviewRegressions(unittest.TestCase):
                         switch(state)
                         self.assertIs(jones.alternate_sign_convention, state)
                         self.assertIs(sym_jones.alternate_sign_convention, state)
-            pypolar.use_alternate_convention(True)
+            with self.assertWarns(FutureWarning):
+                pypolar.use_alternate_convention(True)
             self.assertTrue(jones.alternate_sign_convention)
         finally:
             jones.use_alternate_convention(False)

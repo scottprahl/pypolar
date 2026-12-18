@@ -1,7 +1,7 @@
 Changelog
 =================================================
 
-1.3.0 (unreleased)
+1.3.0 (12/18/2026)
 ------------------
 This release is about correctness. pypolar now uses one sign convention throughout: the
 numeric and symbolic Jones, Mueller and Fresnel functions agree with each other, and every

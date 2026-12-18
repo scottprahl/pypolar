@@ -42,7 +42,7 @@ from . import sym_mueller
 from . import visualization
 from . import poincare
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 __author__ = "Scott Prahl"
 __email__ = "scott.prahl@oit.edu"
 __copyright__ = "2020-2026, Scott Prahl"

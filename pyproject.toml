@@ -67,6 +67,7 @@ dev = [
   # Testing / Lint / QA
   "pytest",
   "pytest-cov",
+  "pytest-xdist",
   "ruff",
   "yamllint",
   "rstcheck[toml,sphinx]",

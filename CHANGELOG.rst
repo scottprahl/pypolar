@@ -1,6 +1,17 @@
 Changelog
 =================================================
 
+1.3.1 (unreleased)
+------------------
+* add `make black` and `make lint`.
+* add `make release-check`, which checks that the version is newer than every release.
+* run physverify tests with `make physverify`, only locally.
+* move the Makefile targets shared with other packages to `common.mk`.
+* test the built wheel before publishing to PyPI.
+* `make citation` also dates the changelog.
+* replace the notebook test with a simpler MIT-licensed one, and test the notebooks in parallel.
+* format with black.
+
 1.3.0 (2026-12-18)
 ------------------
 This release is about correctness. pypolar now uses one sign convention throughout: the

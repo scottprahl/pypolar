@@ -5,6 +5,7 @@ This file is identical in every repo and comes from the repo-baseline skill.
 """
 
 from pathlib import Path
+from typing import cast
 
 import nbclient
 import nbformat
@@ -21,5 +22,5 @@ NOTEBOOKS = [path for path in sorted(DOCS.glob("*.ipynb")) if not any(path.match
 @pytest.mark.parametrize("path", NOTEBOOKS, ids=lambda path: path.name)
 def test_notebook_runs(path):
     """Execute a notebook from its own directory; any cell error fails the test."""
-    notebook = nbformat.read(path, as_version=4)
+    notebook = cast(nbformat.NotebookNode, nbformat.read(path, as_version=4))
     nbclient.NotebookClient(notebook, timeout=600, resources={"metadata": {"path": DOCS}}).execute()

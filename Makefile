@@ -21,8 +21,3 @@ firmware-test:
 	  firmware/simulation/simulate.cpp -o build/simulate-portread
 	build/simulate-portread
 	@echo "✅ Firmware simulation complete"
-
-## readme         - Remake images in readme
-.PHONY: readme
-readme:
-	$(RUN) python "docs/images/make_readme_images.py"

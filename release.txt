@@ -11,6 +11,7 @@
 # 3. release checks: version/citation, lint, tests, notebooks, firmware,
 #    sdist+wheel (twine), Sphinx (warnings are errors), JupyterLite site.
 #    All checks run even if some fail; fix and rerun.
+#    release-check fails if the version is not newer than every tag on github
   make rcheck
 
 # 4. commit and push

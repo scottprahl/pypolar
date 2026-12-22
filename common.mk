@@ -44,7 +44,9 @@ PORT            ?= 8000
 
 # --- what to test ---
 PYTEST_OPTS     ?=
-TEST_ARGS       ?= tests --ignore=tests/test_all_notebooks.py
+# physics checks are only run locally, by make physverify and make rcheck
+PHYSVERIFY_TESTS := tests/test_physverify.py
+TEST_ARGS       ?= tests --ignore=tests/test_all_notebooks.py --ignore=$(PHYSVERIFY_TESTS)
 WHEEL_TEST_DEPS ?= pytest
 # lowest coverage that rcheck accepts; empty means use fail_under in pyproject.toml
 COVERAGE_MIN    ?=
@@ -87,6 +89,7 @@ help:
 	@echo "  test           - Run pytest on python files"
 	@echo "  coverage       - Run unit tests and report coverage"
 	@echo "  note-test      - Test all notebooks for errors"
+	@echo "  physverify     - Compare results with independent physics (local only)"
 	@echo ""
 	@echo "Packaging Targets:"
 	@echo "  citation       - Write version and today's date into citation files and changelog"
@@ -154,6 +157,12 @@ coverage:
 note-test:
 	$(RUN) pytest --verbose tests/test_all_notebooks.py
 
+.PHONY: physverify
+physverify:
+	@test -f "$(PHYSVERIFY_TESTS)" || { echo "❌ $(PACKAGE) has no $(PHYSVERIFY_TESTS)"; exit 1; }
+	$(RUN) physverify scan $(PACKAGE)
+	$(RUN) pytest $(PYTEST_OPTS) --verbose $(PHYSVERIFY_TESTS)
+
 # test the built wheel, not the source tree, with the newest dependencies
 wheel-test-%:
 	$(UV) run --isolated --no-project --python $* --with "$$(ls dist/*.whl)" $(addprefix --with ,$(WHEEL_TEST_DEPS)) \
@@ -209,7 +218,8 @@ citation-check:
 ALL_RCHECKS     := ruff-check black-check pylint-check rst-check yaml-check \
                    manifest-check pyroma-check dist-check \
                    coverage note-test wheel-test-$(PY_OLDEST) wheel-test-$(PY_VERSION) \
-                   html-check lite-check $(EXTRA_RCHECKS)
+                   html-check lite-check $(if $(wildcard $(PHYSVERIFY_TESTS)),physverify) \
+                   $(EXTRA_RCHECKS)
 RCHECKS         := $(filter-out $(SKIP_RCHECKS),$(ALL_RCHECKS))
 
 .PHONY: rcheck

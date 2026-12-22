@@ -4,15 +4,13 @@ Every reference value here is written from textbook optics (Hecht, Azzam & Basha
 Goldstein), never computed with pypolar itself, except for the explicitly labelled
 sibling-agreement and round-trip checks (numeric vs. symbolic, Jones vs. Mueller).
 
-This file is collected by the physverify pytest plugin, which is only installed with
-the ``dev`` extra. CI installs plain ``pytest``, so these checks run locally only::
-
-    make physverify                 # or
-    uv run --extra dev pytest tests/verify_physics.py
+These checks run only locally, with ``make physverify``.
 """
 
 import numpy as np
+import pytest
 from physverify import Check
+from physverify.checks import run_check
 from physverify.identities import check_agree, check_identity, check_roundtrip, check_unitary
 
 from pypolar import ellipsometry, fresnel, jones, mueller, sym_fresnel, sym_jones, sym_mueller
@@ -330,3 +328,10 @@ def checks():
         Check("patch", "Ellipsometry: rho -> (tan psi, Delta) -> rho", _tanpsi_delta_roundtrip),
         Check("reference", "Ellipsometry agrees with fresnel.ellipsometry_rho", _ellipsometry_agree_fresnel),
     ]
+
+
+@pytest.mark.parametrize("check", checks(), ids=lambda check: check.label)
+def test_physics(check):
+    """Every check must pass, not just run."""
+    result = run_check(check)
+    assert result.ok, f"{result.status}: {result.message}"

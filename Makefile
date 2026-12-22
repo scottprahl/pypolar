@@ -3,9 +3,7 @@ PACKAGE         := pypolar
 PYLINT_TARGETS  := $(PACKAGE)/*.py tests/*.py docs/*.py docs/images/*.py .github/scripts/*.py
 RST_TARGETS     := README.rst CHANGELOG.rst docs/index.rst docs/changelog.rst docs/jones-or-mueller.rst
 WHEEL_TEST_DEPS := pytest pyserial
-EXTRA_RCHECKS   := physverify firmware-test
-# unit tests only (no physverify checks), so local runs match the CI badge
-COVERAGE_OPTS   := -p no:physverify
+EXTRA_RCHECKS   := firmware-test
 # needs an ellipsometer
 LITE_SKIP_NOTEBOOKS := 10d-Ellipsometry.ipynb
 REALCLEAN_PATHS := docs/omlc.org docs/refractiveindex.info
@@ -23,12 +21,6 @@ firmware-test:
 	  firmware/simulation/simulate.cpp -o build/simulate-portread
 	build/simulate-portread
 	@echo "✅ Firmware simulation complete"
-
-## physverify     - Physics verification (local only) + static scan
-.PHONY: physverify
-physverify:
-	$(RUN) physverify scan $(PACKAGE)
-	$(RUN) physverify run tests/verify_physics.py
 
 ## readme         - Remake images in readme
 .PHONY: readme

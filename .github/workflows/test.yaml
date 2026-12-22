@@ -25,7 +25,7 @@ jobs:
         with:
           enable-cache: true
 
-      # physverify checks are local only: tests/conftest.py skips them on CI
+      # physverify checks are local only: make coverage leaves them out
       - name: Measure coverage
         env:
           UV_PYTHON: "3.15"
@@ -100,4 +100,5 @@ jobs:
 
       - name: Tests
         run: |
-          python -m pytest tests --ignore=tests/test_all_notebooks.py
+          python -m pytest tests --ignore=tests/test_all_notebooks.py \
+            --ignore=tests/test_physverify.py

@@ -15,6 +15,8 @@ PY_VERSION      ?= 3.15
 PY_OLDEST       ?= 3.11
 JOBS            ?= 4
 UV              ?= uv
+# every uv command uses this interpreter, unless UV_PYTHON is already set
+export UV_PYTHON ?= $(PY_VERSION)
 RUN             := $(UV) run --extra dev
 RUN_DOCS        := $(UV) run --extra docs
 RUN_LITE        := $(UV) run --extra lite

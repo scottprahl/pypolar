@@ -230,8 +230,7 @@ class TestSymbolicInterpretEdgeCases(unittest.TestCase):
     def test_mueller_matrix_warnings(self):
         """Unphysical symbolic Mueller matrices produce the matching warnings."""
         self.assertIn("M[0,0] is negative", self._interpret(-sympy.eye(4)))
-        self.assertIn("M[0,0] is zero while other entries are non-zero",
-                      self._interpret(sympy.diag(0, 1, 0, 0)))
+        self.assertIn("M[0,0] is zero while other entries are non-zero", self._interpret(sympy.diag(0, 1, 0, 0)))
         D = sympy.Matrix([[1, 2, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]])
         self.assertIn("Diattenuation > 1", self._interpret(D))
         self.assertIn("Polarizance > 1", self._interpret(D.T))
@@ -281,7 +280,6 @@ class TestSymMuellerParity(unittest.TestCase):
     def test_circular_orientation_is_zero(self):
         """Orientation of circular light is reported as 0, not NaN."""
         self.assertEqual(sym_mueller.ellipse_orientation(sym_mueller.stokes_right_circular()), 0)
-
 
 
 class TestSymPartialPolarization(unittest.TestCase):

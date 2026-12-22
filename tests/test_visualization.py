@@ -471,7 +471,6 @@ class TestPoincareHelpers(unittest.TestCase):
         ani._draw_was_started = True  # silence "deleted without rendering" on garbage collection
 
 
-
 class TestReviewRegressions(unittest.TestCase):
     """Regressions for ellipse labels and zero fields found in the December 2026 review."""
 

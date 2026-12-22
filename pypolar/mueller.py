@@ -499,9 +499,7 @@ def mueller_to_jones(M):
         raise ValueError(f"Mueller matrix must have shape (4, 4), not {M.shape}")
     excess = np.trace(M.T @ M) - 4 * M[0, 0] ** 2
     if abs(excess) > 1e-9 * max(1.0, 4 * M[0, 0] ** 2):
-        raise ValueError(
-            "Mueller matrix is depolarizing (tr(M^T M) != 4 M00^2), so it has no equivalent Jones matrix"
-        )
+        raise ValueError("Mueller matrix is depolarizing (tr(M^T M) != 4 M00^2), so it has no equivalent Jones matrix")
     A = np.empty((2, 2))
     A[0, 0] = np.sqrt((M[0, 0] + M[0, 1] + M[1, 0] + M[1, 1]) / 2)
     # |J01|^2 = (M00 - M01 + M10 - M11) / 2 and |J10|^2 = (M00 + M01 - M10 - M11) / 2 for the

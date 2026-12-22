@@ -375,7 +375,6 @@ class TestEnergyConservation(unittest.TestCase):
         np.testing.assert_allclose(fresnel.T_per(m, th), 0, atol=1e-15)
 
 
-
 class TestBrewsterComplex(unittest.TestCase):
     """Brewster's angle for absorbing media (pseudo-Brewster angle)."""
 
@@ -401,7 +400,6 @@ class TestBrewsterComplex(unittest.TestCase):
         theta = fresnel.brewster(m)
         self.assertEqual(theta.shape, (2,))
         self.assertAlmostEqual(fresnel.brewster(m[0], deg=True), np.degrees(theta[0]))
-
 
     def test_ellipsometry_index_branch(self):
         """ellipsometry_index returns absorbing indices for scalars and arrays, even for Delta < 0."""

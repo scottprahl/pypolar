@@ -360,9 +360,7 @@ def ellipse_orientation(S):
     The orientation is the angle between the major semi-axis and the x-axis of
     the polarization ellipse (often represented by psi).
     """
-    return sympy.Piecewise(
-        (0, sympy.Eq(S[1], 0) & sympy.Eq(S[2], 0)), (sympy.atan2(S[2], S[1]) / 2, True)
-    )
+    return sympy.Piecewise((0, sympy.Eq(S[1], 0) & sympy.Eq(S[2], 0)), (sympy.atan2(S[2], S[1]) / 2, True))
 
 
 def ellipticity_angle(S):
@@ -680,6 +678,4 @@ def lu_chipman_parameters(M):
         ValueError: if M contains symbols, is not 4x4 or has M00 <= 0.
     """
     params = mueller.lu_chipman_parameters(_numeric_mueller(M))
-    return {
-        key: sympy.Matrix(value) if np.ndim(value) else sympy.Float(float(value)) for key, value in params.items()
-    }
+    return {key: sympy.Matrix(value) if np.ndim(value) else sympy.Float(float(value)) for key, value in params.items()}

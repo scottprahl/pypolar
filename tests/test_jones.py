@@ -440,7 +440,6 @@ class TestEllipseHelpers(unittest.TestCase):
                 self.assertAlmostEqual(abs(jones.ellipticity_angle(J)), abs(chi))
 
 
-
 class TestReviewRegressions(unittest.TestCase):
     """Regressions for list, array and edge-case inputs found in the December 2026 review."""
 

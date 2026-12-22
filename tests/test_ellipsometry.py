@@ -606,7 +606,6 @@ class TestTompkinsIreneHandbook(unittest.TestCase):
             self.assertGreater(signal(-P1, -psi), 1e-4)
 
 
-
 class TestReviewRegressions(unittest.TestCase):
     """Regressions for bugs found in the December 2026 review."""
 

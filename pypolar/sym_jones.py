@@ -209,9 +209,7 @@ def op_fresnel_reflection(m, theta, n_i=1):
         2x2 matrix of the Fresnel reflection operator     [-]
     """
     m_rel = m / n_i
-    R = sympy.Matrix(
-        [[sym_fresnel.r_par_amplitude(m_rel, theta), 0], [0, sym_fresnel.r_per_amplitude(m_rel, theta)]]
-    )
+    R = sympy.Matrix([[sym_fresnel.r_par_amplitude(m_rel, theta), 0], [0, sym_fresnel.r_per_amplitude(m_rel, theta)]])
     if alternate_sign_convention:
         return sympy.conjugate(R)
     return R
@@ -436,9 +434,7 @@ def ellipse_orientation(J):
     delta = phase(J)
     numer = 2 * Ex * Ey * sympy.cos(delta)
     denom = Ex**2 - Ey**2
-    return sympy.Piecewise(
-        (0, sympy.Eq(numer, 0) & sympy.Eq(denom, 0)), (sympy.atan2(numer, denom) / 2, True)
-    )
+    return sympy.Piecewise((0, sympy.Eq(numer, 0) & sympy.Eq(denom, 0)), (sympy.atan2(numer, denom) / 2, True))
 
 
 def ellipse_azimuth(J):

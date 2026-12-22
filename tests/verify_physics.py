@@ -74,8 +74,16 @@ def _total_internal_reflection():
 
 
 def _fresnel_numeric_vs_symbolic():
-    names = ("r_par_amplitude", "r_per_amplitude", "t_par_amplitude", "t_per_amplitude",
-             "R_par", "R_per", "T_par", "T_per")
+    names = (
+        "r_par_amplitude",
+        "r_per_amplitude",
+        "t_par_amplitude",
+        "t_per_amplitude",
+        "R_par",
+        "R_per",
+        "T_par",
+        "T_per",
+    )
     cases = []
     for name in names:
         for m in REAL_INDICES:
@@ -137,9 +145,15 @@ def _stokes_of_jones_fully_polarized():
 
 
 def _jones_numeric_vs_symbolic():
-    ops = [("op_linear_polarizer", (0.3,)), ("op_retarder", (0.3, 0.7)), ("op_rotation", (0.3,)),
-           ("op_quarter_wave_plate", (0.3,)), ("op_half_wave_plate", (0.3,)), ("op_attenuator", (0.4,)),
-           ("op_mirror", ())]
+    ops = [
+        ("op_linear_polarizer", (0.3,)),
+        ("op_retarder", (0.3, 0.7)),
+        ("op_rotation", (0.3,)),
+        ("op_quarter_wave_plate", (0.3,)),
+        ("op_half_wave_plate", (0.3,)),
+        ("op_attenuator", (0.4,)),
+        ("op_mirror", ()),
+    ]
     cases = [(n, getattr(jones, n)(*a), _as_float(getattr(sym_jones, n)(*a))) for n, a in ops]
     return check_identity(cases, rtol=1e-12, atol=1e-14, what="jones agrees with sym_jones")
 
@@ -166,9 +180,16 @@ def _degree_of_polarization():
 
 def _jones_mueller_ops_agree():
     # sibling agreement: M(J) from jones_op_to_mueller_op should equal the hand-written Mueller matrix
-    ops = [("op_linear_polarizer", (0.3,)), ("op_retarder", (0.3, 0.7)), ("op_rotation", (0.3,)),
-           ("op_quarter_wave_plate", (0.3,)), ("op_half_wave_plate", (0.3,)), ("op_attenuator", (0.4,)),
-           ("op_mirror", ()), ("op_fresnel_reflection", (1.5, 0.6))]
+    ops = [
+        ("op_linear_polarizer", (0.3,)),
+        ("op_retarder", (0.3, 0.7)),
+        ("op_rotation", (0.3,)),
+        ("op_quarter_wave_plate", (0.3,)),
+        ("op_half_wave_plate", (0.3,)),
+        ("op_attenuator", (0.4,)),
+        ("op_mirror", ()),
+        ("op_fresnel_reflection", (1.5, 0.6)),
+    ]
     cases = [(n, jones.jones_op_to_mueller_op(getattr(jones, n)(*a)), getattr(mueller, n)(*a)) for n, a in ops]
     # transmission acts on power: the amplitude matrix times n cos(theta_t) / cos(theta_i)
     for m, t in ((1.5, 0.6), (1.33, 1.2)):
@@ -191,9 +212,15 @@ def _jones_mueller_propagation_agree():
 
 
 def _mueller_numeric_vs_symbolic():
-    ops = [("op_linear_polarizer", (0.3,)), ("op_retarder", (0.3, 0.7)), ("op_rotation", (0.3,)),
-           ("op_quarter_wave_plate", (0.3,)), ("op_half_wave_plate", (0.3,)), ("op_attenuator", (0.4,)),
-           ("op_mirror", ())]
+    ops = [
+        ("op_linear_polarizer", (0.3,)),
+        ("op_retarder", (0.3, 0.7)),
+        ("op_rotation", (0.3,)),
+        ("op_quarter_wave_plate", (0.3,)),
+        ("op_half_wave_plate", (0.3,)),
+        ("op_attenuator", (0.4,)),
+        ("op_mirror", ()),
+    ]
     cases = [(n, getattr(mueller, n)(*a), _as_float(getattr(sym_mueller, n)(*a))) for n, a in ops]
     return check_identity(cases, rtol=1e-12, atol=1e-14, what="mueller agrees with sym_mueller")
 
@@ -252,21 +279,28 @@ def _ellipsometry_rho_definition():
 def _ellipsometry_roundtrip():
     inputs = [complex(m) for m in REAL_INDICES + COMPLEX_INDICES]
     th = np.radians(70)
-    return check_roundtrip(lambda m: ellipsometry.rho_from_m(m, th), lambda r: ellipsometry.m_from_rho(r, th),
-                           inputs, rtol=1e-9)
+    return check_roundtrip(
+        lambda m: ellipsometry.rho_from_m(m, th), lambda r: ellipsometry.m_from_rho(r, th), inputs, rtol=1e-9
+    )
 
 
 def _tanpsi_delta_roundtrip():
     rhos = [0.3 * np.exp(1j * d) for d in np.linspace(-3, 3, 7)] + [2.0 + 0.5j]
-    return check_roundtrip(ellipsometry.tanpsi_Delta_from_rho,
-                           lambda tp: ellipsometry.rho_from_tanpsi_Delta(*tp), rhos, rtol=1e-12)
+    return check_roundtrip(
+        ellipsometry.tanpsi_Delta_from_rho, lambda tp: ellipsometry.rho_from_tanpsi_Delta(*tp), rhos, rtol=1e-12
+    )
 
 
 def _ellipsometry_agree_fresnel():
     th = np.radians(70)
     inputs = [complex(m) for m in REAL_INDICES + COMPLEX_INDICES]
-    return check_agree(lambda m: ellipsometry.rho_from_m(m, th), lambda m: fresnel.ellipsometry_rho(m, th),
-                       inputs, rtol=1e-12, names=("ellipsometry.rho_from_m", "fresnel.ellipsometry_rho"))
+    return check_agree(
+        lambda m: ellipsometry.rho_from_m(m, th),
+        lambda m: fresnel.ellipsometry_rho(m, th),
+        inputs,
+        rtol=1e-12,
+        names=("ellipsometry.rho_from_m", "fresnel.ellipsometry_rho"),
+    )
 
 
 def checks():

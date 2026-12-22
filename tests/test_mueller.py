@@ -832,7 +832,6 @@ class TestListInputs(unittest.TestCase):
         np.testing.assert_allclose(mueller.mueller_to_jones(np.eye(4).tolist()), np.eye(2))
 
 
-
 class TestReviewRegressions(unittest.TestCase):
     """Regressions for partial polarization and array inputs found in the December 2026 review."""
 

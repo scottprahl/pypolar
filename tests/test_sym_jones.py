@@ -242,8 +242,9 @@ class TestSymbolicAlternateConvention(unittest.TestCase):
     def test_jones_to_stokes_accepts_row_vector(self):
         """A 1x2 row vector gives the same Stokes vector as a column vector."""
         J = sym_jones.field_linear(sympy.pi / 6)
-        self.assertEqual(sympy.simplify(sym_jones.jones_to_stokes(J.T) - sym_jones.jones_to_stokes(J)),
-                         sympy.zeros(4, 1))
+        self.assertEqual(
+            sympy.simplify(sym_jones.jones_to_stokes(J.T) - sym_jones.jones_to_stokes(J)), sympy.zeros(4, 1)
+        )
 
 
 def _num(x):

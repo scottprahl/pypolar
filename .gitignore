@@ -10,6 +10,7 @@ build/
 .venv/
 .cache/
 .pytest_cache/
+.rcheck/
 
 # Coverage
 .coverage

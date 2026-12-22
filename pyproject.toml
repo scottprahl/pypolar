@@ -80,10 +80,12 @@ dev = [
   "check-manifest",
   "libarchive-c",
   "pyyaml",
+  "twine",
   "setuptools",
 
   # Notebooks (local JupyterLab workflows)
   "jupyterlab",
+  "nbclient",
   "nbconvert",
   "nbformat",
 ]
@@ -147,6 +149,7 @@ ignore = [
   "docs/*",
   "docs/**/*",
   "Makefile",
+  "common.mk",
   "firmware/*",
   "firmware/**/*",
   "pypolar/jupyter_lite_config.json",

@@ -1,7 +1,7 @@
 Changelog
 =================================================
 
-1.3.0 (12/18/2026)
+1.3.0 (2026-12-18)
 ------------------
 This release is about correctness. pypolar now uses one sign convention throughout: the
 numeric and symbolic Jones, Mueller and Fresnel functions agree with each other, and every
@@ -109,8 +109,8 @@ Detailed changes:
 * drop Python 3.10, add Python 3.15.
 * add physverify physics checks (`make physverify`, local only).
 
-1.2.0 (2/13/2026)
------------------
+1.2.0 (2026-02-13)
+------------------
 * add robust `interpret()` diagnostics across Jones/Mueller for malformed and unphysical inputs.
 * expand symbolic Mueller interpretation parity with 4x4 checks and zero-intensity guards.
 * align numeric/symbolic Fresnel utility APIs and add Mueller Fresnel `n_i` support.
@@ -137,8 +137,8 @@ Detailed changes:
 * clarify visualization `offset` as a phase parameter in field-drawing docstrings.
 * refresh README with a quickstart and symbolic `sym_jones` example; add generated circular-animation asset workflow.
 
-1.1.0 (2/9/2026)
------------------
+1.1.0 (2026-02-09)
+------------------
 * fix Jones ellipticity handedness branch-cut behavior for edge cases (including signed-zero sensitivity)
 * extend Fresnel Jones operators to support non-unity incident refractive index `n_i`
 * make Fresnel Jones transmission consistently a pure field-amplitude operator (including total internal reflection behavior)
@@ -155,7 +155,7 @@ Detailed changes:
 * fix release metadata links for the PyPI workflow and project changelog URL
 * update citation metadata release dates
 
-1.0.2 (1/14/2026)
+1.0.2 (2026-01-14)
 ------------------
 * support for jupyterlite
 * remove requirements*.txt, all deps in pyproject.toml
@@ -168,34 +168,34 @@ Detailed changes:
 * normalizing code formatting with black
 * update to pypi-repository
 
-1.0.1 (11/23/2025)
--------------------
+1.0.1 (2025-11-23)
+------------------
 * fix bug in calculation of t_s
 * add tests for fresnel calculations
 * fix __version__ so github actions work correctly
 
-1.0.0 (11/23/2025)
--------------------
+1.0.0 (2025-11-23)
+------------------
 * support for jupyterlite
 * use pyproject.toml and requirements-dev.txt
 * better citation
 * normalizing code formatting with black
 * use venv for development consistency
 
-0.9.3 (9/18/2023)
------------------
+0.9.3 (2023-09-18)
+------------------
 * fixing zenodo
 
-0.9.2 (9/18/2023)
------------------
+0.9.2 (2023-09-18)
+------------------
 * automatic updating of pypi using github workflow
 
-0.9.1 (9/18/2023)
------------------
+0.9.1 (2023-09-18)
+------------------
 * include test files in tarball
 
-0.9.0 (9/18/2023)
------------------
+0.9.0 (2023-09-18)
+------------------
 * add citation with zenodo DOI
 * add copyright to docs
 * add conda support
@@ -207,12 +207,12 @@ Detailed changes:
 * lint files
 * update refractive index urls in notebooks
 
-v0.8.2 (9/5/2021)
------------------
+v0.8.2 (2021-08-06)
+-------------------
 * do not import gaertner.py so pyserial is not a dependency
 
-v0.8.1 (9/5/2021)
------------------
+v0.8.1 (2021-08-06)
+-------------------
 * create pure python packages
 * include wheel file
 * package as python3 only
@@ -221,31 +221,31 @@ v0.8.1 (9/5/2021)
 * remove unneeded shell commands
 * remove unneeded pyserial dependency
 
-v0.8.0
-------
+v0.8.0 (2021-04-18)
+-------------------
 * documentation improvements
 * automated notebook testing
 * use sympy.I and sympy.pi
 
-v0.7.0
-------
+v0.7.0 (2020-08-09)
+-------------------
 * add Poincaré sphere support
 * allow lists of Jones/Stokes vector to be processed
 * add some basic tox tests
 
-v0.6.0
-------
+v0.6.0 (never released)
+-----------------------
 * use sphinx for documentation
 * host docs on https://pypolar.readthedocs.io
 * remove unneeded files from pip installation
 * start using tox for testing
 
-v0.5.1
-------
+v0.5.1 (2019-04-03)
+-------------------
 * fix jones.intensity() and sym_jones.intensity()
 
-v0.5.0
-------
+v0.5.0 (2019-04-03)
+-------------------
 * add symbolic routines
 * add more mueller functions
 * rename some stuff
@@ -253,28 +253,28 @@ v0.5.0
 * improve readme
 * split visualization into separate document
 
-v0.3.1
-------
+v0.3.1 (2018-04-16)
+-------------------
 * hopefully fix packaging
 * fix phase for TIR of dielectrics
 
-v0.3.0
-------
+v0.3.0 (2018-04-15)
+-------------------
 * add basic routines for Mueller and Stokes vectors
 * rename a bunch of routines
 * repackage with the intent that modules will be used separately
 * add Jupyter notebooks to provide basic documentation
 * add basic ellipsometry support
 
-v0.2.0
-------
+v0.2.0 (2018-04-12)
+-------------------
 * add Fresnel transmission
 * handle total internal reflection better
 
-v0.1.1
-------
+v0.1.1 (2018-04-11)
+-------------------
 * fix packaging error
 
-v0.1.0
-------
+v0.1.0 (2018-04-11)
+-------------------
 * initial checkin

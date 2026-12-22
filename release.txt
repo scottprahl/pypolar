@@ -5,12 +5,12 @@
   edit pypolar/__init__.py          # __version__ = "1.3.0"
 
 # 2. write the version and today's date into CITATION.cff, README.rst and
-#    the CHANGELOG.rst heading ("1.3.0 (unreleased)" -> "1.3.0 (12/17/2026)")
+#    the CHANGELOG.rst heading ("1.3.0 (unreleased)" -> "1.3.0 (2026-12-17)")
   make citation
 
 # 3. release checks: version/citation, lint, tests, notebooks, firmware,
 #    sdist+wheel (twine), Sphinx (warnings are errors), JupyterLite site.
-#    It stops at the first failure; fix and rerun.
+#    All checks run even if some fail; fix and rerun.
   make rcheck
 
 # 4. commit and push

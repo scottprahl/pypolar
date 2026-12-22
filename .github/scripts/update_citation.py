@@ -1,7 +1,7 @@
 """Update or check the citation in CITATION.cff and README.rst.
 
 Run this before tagging a release (``make citation``), after bumping
-``__version__`` in ``pypolar/__init__.py``, so the tagged commit (and the
+``__version__`` in ``PACKAGE/__init__.py``, so the tagged commit (and the
 sdist, wheel and Zenodo record made from it) carries the right citation.
 
 Update mode (default) sets:
@@ -19,6 +19,9 @@ CHANGELOG is the one place that records the version about to be released, so
 this is what catches a ``__version__`` that was never bumped.
 
 The Zenodo DOI and URL are stable and are not modified.
+
+This file is identical in every repo and comes from the repo-baseline skill.
+PACKAGE is the project name in pyproject.toml.
 """
 
 from __future__ import annotations
@@ -27,21 +30,22 @@ import argparse
 import datetime
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 import yaml
 
-PACKAGE = "pypolar"
+PACKAGE = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["name"]
 CITATION = Path("CITATION.cff")
 README = Path("README.rst")
 CHANGELOG = Path("CHANGELOG.rst")
 
-# a release heading such as "1.2.0 (2/13/2026)" or "1.3.0 (unreleased)", underlined with dashes
+# a release heading such as "0.6.1 (2026-01-05)" or "0.7.0 (unreleased)", underlined with dashes
 CHANGELOG_HEADING = re.compile(r"^(\d+\.\d+\.\d+\S*) \(([^)]*)\)\n-+$", re.MULTILINE)
 
 PROSE_YEAR = re.compile(r"(Prahl,\s*S\.\s*\()(\d{4})(\)\.)")
 PROSE_VERSION = re.compile(r"\(Version ([^)]+)\)")
-BIBTEX_KEY_YEAR = re.compile(r"(@software\{\w*?)(\d{4})(\s*,)")  # e.g. @software{prahl_pypolar_2026,
+BIBTEX_KEY_YEAR = re.compile(r"(@software\{\w*?)(\d{4})(\s*,)")  # e.g. @software{package_prahl_2026,
 BIBTEX_YEAR = re.compile(r"(year\s*=\s*\{)(\d{4})(\s*\},)")
 BIBTEX_VERSION = re.compile(r"(version\s*=\s*\{)([^}]+?)(\s*\},)")
 
@@ -76,7 +80,7 @@ def changelog_top() -> tuple[str, str]:
     """Return (version, date) of the first release heading in CHANGELOG.rst."""
     m = CHANGELOG_HEADING.search(CHANGELOG.read_text(encoding="utf-8"))
     if not m:
-        raise RuntimeError(f"no release heading like '1.2.0 (2/13/2026)' in {CHANGELOG}")
+        raise RuntimeError(f"no release heading like '0.6.1 (2026-01-05)' in {CHANGELOG}")
     return m.group(1), m.group(2)
 
 
@@ -87,7 +91,7 @@ def check(version: str, tag: str | None) -> list[str]:
     if log_version != version:
         problems.append(
             f"CHANGELOG.rst top entry is {log_version}, but __version__ is {version} "
-            "(bump __version__ in pypolar/__init__.py, then run `make citation`)"
+            f"(bump __version__ in {PACKAGE}/__init__.py, then run `make citation`)"
         )
     elif log_date == "unreleased":
         problems.append(f"CHANGELOG.rst entry for {version} is still '(unreleased)' (run `make citation`)")
@@ -127,8 +131,7 @@ def update(version: str, date: str) -> None:
 
     log_version, log_date = changelog_top()
     if log_version == version and log_date == "unreleased":
-        d = datetime.date.fromisoformat(date)
-        heading = f"{version} ({d.month}/{d.day}/{d.year})"
+        heading = f"{version} ({date})"
         text = CHANGELOG.read_text(encoding="utf-8")
         text = CHANGELOG_HEADING.sub(f"{heading}\n{'-' * len(heading)}", text, count=1)
         CHANGELOG.write_text(text, encoding="utf-8")
@@ -151,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
         for problem in problems:
             print(f"error: {problem}", file=sys.stderr)
         if not problems:
-            print(f"tag, __version__ and citation all say {version}")
+            print(f"__version__, changelog, and citation all say {version}")
         return 1 if problems else 0
 
     date = args.date or datetime.date.today().isoformat()

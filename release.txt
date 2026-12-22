@@ -18,6 +18,10 @@
   git commit -m 'release 1.3.0' pypolar/__init__.py CITATION.cff README.rst CHANGELOG.rst
   git push
 
+#    then test on linux, macos, and windows, and wait until everything passes
+  gh workflow run test.yaml
+  open https://github.com/scottprahl/pypolar/actions
+
 # 5. deploy the JupyterLite site that rcheck just built and checked
   make lite-deploy
 

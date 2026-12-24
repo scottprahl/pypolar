@@ -1,24 +1,24 @@
 {
   "pypolar": {
     "releases": {
-      "1.3.0": [
+      "1.3.1": [
         {
           "comment_text": "",
           "digests": {
-            "md5": "43e5058fe25033d0e837a837069ac199",
-            "sha256": "108d42d1e074e71589fabf5dc5ddc4e50ddd7bba08a7d8fb33bfbb2936ff29b6"
+            "md5": "0be1d490da1cebedfee814ee93da1929",
+            "sha256": "1e31de9c8aadf68927fad609ca08079c7482f83874b5d4934d0f378c31e9af7c"
           },
           "downloads": -1,
-          "filename": "pypolar-1.3.0-py3-none-any.whl",
+          "filename": "pypolar-1.3.1-py3-none-any.whl",
           "has_sig": false,
-          "md5_digest": "43e5058fe25033d0e837a837069ac199",
+          "md5_digest": "0be1d490da1cebedfee814ee93da1929",
           "packagetype": "bdist_wheel",
           "python_version": "py3",
           "requires_python": ">=3.11",
-          "size": 57882,
-          "upload_time": "2026-12-18T16:46:51.577291Z",
-          "upload_time_iso_8601": "2026-12-18T16:46:51.577291Z",
-          "url": "./pypolar-1.3.0-py3-none-any.whl",
+          "size": 57869,
+          "upload_time": "2026-12-24T17:48:16.933893Z",
+          "upload_time_iso_8601": "2026-12-24T17:48:16.933893Z",
+          "url": "./pypolar-1.3.1-py3-none-any.whl",
           "yanked": false,
           "yanked_reason": null
         }

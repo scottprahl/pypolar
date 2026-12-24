@@ -277,7 +277,7 @@ produces::
 Citation
 --------
 
-Prahl, S. (2026). *pypolar: A Python module for polarization using Jones and Mueller calculus* (Version 1.3.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.8358111
+Prahl, S. (2026). *pypolar: A Python module for polarization using Jones and Mueller calculus* (Version 1.3.1) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.8358111
 
 The DOI above is the Zenodo concept DOI, which always resolves to the newest release.
 Zenodo also assigns a separate DOI to every release. To cite the exact version you used,
@@ -293,7 +293,7 @@ BibTeX
      author    = {Scott Prahl},
      title     = {pypolar: A Python module for polarization using Jones and Mueller calculus},
      year      = {2026},
-     version   = {1.3.0},
+     version   = {1.3.1},
      doi       = {10.5281/zenodo.8358111},
      url       = {https://github.com/scottprahl/pypolar},
      publisher = {Zenodo}

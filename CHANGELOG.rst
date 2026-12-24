@@ -1,7 +1,7 @@
 Changelog
 =========
 
-1.3.1 (unreleased)
+1.3.1 (2026-12-24)
 ------------------
 * add ``make black`` and ``make lint``.
 * write the changelog as valid GitHub Markdown, so that it can be pasted into a release.
@@ -13,7 +13,7 @@ Changelog
 * ``make citation`` also dates the changelog.
 * replace the notebook test with a simpler MIT-licensed one, and test the notebooks in parallel.
 * format with black.
-* test on Linux for each push, and on Linux, macOS, and Windows before a release, with the same workflow files as other packages.
+* test on Linux for each push, and on Linux and Windows before a release, with the same workflow files as other packages.
 
 1.3.0 (2026-12-18)
 ------------------

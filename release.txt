@@ -18,7 +18,8 @@
   git commit -m 'release 1.3.0' pypolar/__init__.py CITATION.cff README.rst CHANGELOG.rst
   git push
 
-#    then test on linux, macos, and windows, and wait until everything passes
+#    then test on github and wait until linux and windows pass.  don't wait for
+#    macos, rcheck tested it here
   gh workflow run test.yaml
   open https://github.com/scottprahl/pypolar/actions
 

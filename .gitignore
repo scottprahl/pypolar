@@ -1,42 +1,30 @@
-# macOS
-.DS_Store
-
-# Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-dist/
-build/
-.venv/
 .cache/
-.pytest_cache/
-.rcheck/
-
-# Coverage
 .coverage
 .coverage.*
-htmlcov/
-coverage.xml
-
-# Jupyter
+.DS_Store
+.gh-pages/
 .ipynb_checkpoints/
-
-# JupyterLite
-_site/
-.lite_src/
 .jupyterlite.doit.db
+.lite_src/
+.pytest_cache/
+.rcheck/
+.venv/
+_site/
 
-# Documentation
+build/
 CLAUDE.md
-uv.lock
+coverage.xml
+dist/
 docs/api/
 docs/_build/
 docs/PCA.graffle
 docs/omlc.org/
 docs/refractiveindex.info/
 docs/*pdf
+firmware/BEFORE-RUNNING.txt
+htmlcov/
+pypolar.egg-info/
+pypolar/__pycache__/
+tests/__pycache__/
 tests/charts/
-
-# GitHub Pages
-.gh-pages/
-
+uv.lock

@@ -2,8 +2,8 @@
    :target: https://github.com/scottprahl/pypolar/actions/workflows/test.yaml
    :alt: Testing
 
-.. |coverage-badge| image:: https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/scottprahl/pypolar/badges/coverage.json
-   :target: https://github.com/scottprahl/pypolar/actions/workflows/test.yaml
+.. |coverage-badge| image:: https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/scottprahl/pypolar/main/.github/coverage.json
+   :target: https://github.com/scottprahl/pypolar/blob/main/.github/coverage.json
    :alt: Coverage
 
 .. |pypi-badge| image:: https://img.shields.io/pypi/v/pypolar?color=4c1
